@@ -1,0 +1,10 @@
+{
+  "versatile": { "name": "Versatile", "desc": "Plays any position without penalty." },
+  "stubborn": { "name": "Stubborn", "desc": "+2 when standing firm in a duel. Hard to knock off the ball." },
+  "fleetfoot": { "name": "Fleetfoot", "desc": "+3 PAC on counter-attacks." },
+  "lucky": { "name": "Lucky", "desc": "May reroll one failed d20 per match." },
+  "brutal_tackle": { "name": "Brutal Tackle", "desc": "BRU counts double in tackles. More cards, more blood." },
+  "dirty_trick": { "name": "Dirty Trick", "desc": "Once per half, tries to fool the referee into a free kick or penalty." },
+  "regeneration": { "name": "Regeneration", "desc": "Light injuries heal during the match. Only fire leaves a lasting mark." },
+  "stoneskin": { "name": "Stoneskin", "desc": "Cannot be injured by tackles. Loses PAC in the rain." }
+}

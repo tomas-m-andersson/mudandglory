@@ -1,0 +1,50 @@
+[
+  {
+    "id": "human", "name": "Human", "plural": "Humans",
+    "base": { "PAC": 8, "STR": 8, "TEC": 8, "SHO": 8, "DEF": 8, "GK": 7, "STA": 8, "BRU": 7, "DIS": 9, "ARC": 3 },
+    "positions": { "GK": 2, "DEF": 3, "MID": 4, "FWD": 3 },
+    "trait": "versatile", "age": [17, 34], "wage": 1.0
+  },
+  {
+    "id": "dwarf", "name": "Dwarf", "plural": "Dwarves",
+    "base": { "PAC": 5, "STR": 11, "TEC": 7, "SHO": 7, "DEF": 12, "GK": 8, "STA": 12, "BRU": 9, "DIS": 10, "ARC": 2 },
+    "positions": { "GK": 2, "DEF": 5, "MID": 2, "FWD": 1 },
+    "trait": "stubborn", "age": [40, 160], "wage": 1.3
+  },
+  {
+    "id": "elf", "name": "Elf", "plural": "Elves",
+    "base": { "PAC": 12, "STR": 5, "TEC": 11, "SHO": 9, "DEF": 6, "GK": 7, "STA": 8, "BRU": 4, "DIS": 9, "ARC": 6 },
+    "positions": { "GK": 1, "DEF": 1, "MID": 4, "FWD": 4 },
+    "trait": "fleetfoot", "age": [90, 400], "wage": 1.4
+  },
+  {
+    "id": "halfling", "name": "Halfling", "plural": "Halflings",
+    "base": { "PAC": 8, "STR": 4, "TEC": 11, "SHO": 8, "DEF": 7, "GK": 6, "STA": 9, "BRU": 3, "DIS": 12, "ARC": 2 },
+    "positions": { "GK": 0, "DEF": 1, "MID": 5, "FWD": 2 },
+    "trait": "lucky", "age": [20, 60], "wage": 0.9
+  },
+  {
+    "id": "orc", "name": "Orc", "plural": "Orcs",
+    "base": { "PAC": 8, "STR": 13, "TEC": 5, "SHO": 9, "DEF": 9, "GK": 5, "STA": 10, "BRU": 13, "DIS": 4, "ARC": 1 },
+    "positions": { "GK": 1, "DEF": 3, "MID": 2, "FWD": 4 },
+    "trait": "brutal_tackle", "age": [15, 30], "wage": 1.0
+  },
+  {
+    "id": "goblin", "name": "Goblin", "plural": "Goblins",
+    "base": { "PAC": 12, "STR": 4, "TEC": 8, "SHO": 7, "DEF": 5, "GK": 5, "STA": 8, "BRU": 7, "DIS": 3, "ARC": 2 },
+    "positions": { "GK": 0, "DEF": 1, "MID": 3, "FWD": 3 },
+    "trait": "dirty_trick", "age": [10, 22], "wage": 0.6
+  },
+  {
+    "id": "troll", "name": "Troll", "plural": "Trolls",
+    "base": { "PAC": 6, "STR": 14, "TEC": 3, "SHO": 6, "DEF": 10, "GK": 6, "STA": 13, "BRU": 12, "DIS": 4, "ARC": 1 },
+    "positions": { "GK": 1, "DEF": 4, "MID": 0, "FWD": 1 },
+    "trait": "regeneration", "age": [25, 90], "wage": 1.2
+  },
+  {
+    "id": "golem", "name": "Stone Golem", "plural": "Stone Golems",
+    "base": { "PAC": 2, "STR": 15, "TEC": 3, "SHO": 3, "DEF": 9, "GK": 13, "STA": 15, "BRU": 6, "DIS": 14, "ARC": 1 },
+    "positions": { "GK": 5, "DEF": 1, "MID": 0, "FWD": 0 },
+    "trait": "stoneskin", "age": [1, 300], "wage": 1.1
+  }
+]

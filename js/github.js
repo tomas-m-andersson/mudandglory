@@ -1,0 +1,54 @@
+// Save and load the game as a JSON file in a GitHub repo (Contents API).
+
+function b64encode(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+function b64decode(b64) {
+  const bin = atob(b64.replace(/\n/g, ''));
+  return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+}
+
+function call(gh, method, body) {
+  const url = `https://api.github.com/repos/${gh.owner}/${gh.repo}/contents/${gh.path}`;
+  return fetch(url, {
+    method,
+    cache: 'no-store',
+    headers: {
+      Authorization: `Bearer ${gh.token}`,
+      Accept: 'application/vnd.github+json'
+    },
+    body: body ? JSON.stringify(body) : undefined
+  });
+}
+
+function explain(status) {
+  if (status === 401) return 'The token was rejected. Check that it is correct and not expired.';
+  if (status === 403) return 'The token is not allowed to write to this repo. It needs Contents: Read and write.';
+  if (status === 404) return 'Repo or file not found. Check owner and repo name.';
+  return `GitHub answered with error ${status}.`;
+}
+
+export async function ghLoad(gh) {
+  const r = await call(gh, 'GET');
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(explain(r.status));
+  const j = await r.json();
+  return JSON.parse(b64decode(j.content));
+}
+
+export async function ghSave(gh, game) {
+  let sha;
+  const r = await call(gh, 'GET');
+  if (r.ok) sha = (await r.json()).sha;
+  else if (r.status !== 404) throw new Error(explain(r.status));
+  const put = await call(gh, 'PUT', {
+    message: `Save: ${game.club.name}, season ${game.season}, week ${game.week}`,
+    content: b64encode(JSON.stringify(game, null, 2)),
+    sha
+  });
+  if (!put.ok) throw new Error(explain(put.status));
+}

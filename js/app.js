@@ -1,0 +1,450 @@
+import { STATS, STAT_NAMES, POSITIONS, POS_NAMES, rng, overall, makeSquad, villageName, clubName } from './gen.js';
+import { loadSettings, saveSettings, loadGame, saveGame, deleteGame, fmtDateTime, isValidSave } from './state.js';
+import { ghLoad, ghSave } from './github.js';
+
+const VERSION = '0.1.0';
+const data = {};
+let game = loadGame();
+let settings = loadSettings();
+const $app = document.getElementById('app');
+
+const KITS = [
+  { id: 'mud', name: 'Mud Brown', color: '#7a5a3a' },
+  { id: 'blood', name: 'Blood Red', color: '#a8261e' },
+  { id: 'moss', name: 'Moss Green', color: '#4f6b2f' },
+  { id: 'ash', name: 'Ash Grey', color: '#8a8a80' },
+  { id: 'night', name: 'Night Blue', color: '#2e3f66' },
+  { id: 'bone', name: 'Bone White', color: '#d9cfb4' }
+];
+
+// ---------- helpers ----------
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const kitColor = id => (KITS.find(k => k.id === id) || KITS[0]).color;
+const raceName = id => data.raceById[id]?.name || id;
+const go = path => { location.hash = '#/' + path; };
+const persist = () => { if (game) saveGame(game); };
+
+async function loadData() {
+  const [races, traits, names] = await Promise.all(
+    ['races', 'traits', 'names'].map(n => fetch(`data/${n}.json`).then(r => r.json()))
+  );
+  Object.assign(data, { races, traits, names, raceById: Object.fromEntries(races.map(r => [r.id, r])) });
+}
+
+function toast(msg, kind = '') {
+  const el = document.createElement('div');
+  el.className = `toast ${kind}`;
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.classList.add('show'), 10);
+  setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, 3200);
+}
+
+function confirmBox(title, text, okLabel = 'Yes', danger = false) {
+  return new Promise(resolve => {
+    const wrap = document.createElement('div');
+    wrap.className = 'modal-wrap';
+    wrap.innerHTML = `
+      <div class="modal panel">
+        <h2>${esc(title)}</h2>
+        <p>${esc(text)}</p>
+        <div class="row-buttons">
+          <button class="btn" data-x="no">Cancel</button>
+          <button class="btn ${danger ? 'danger' : 'primary'}" data-x="yes">${esc(okLabel)}</button>
+        </div>
+      </div>`;
+    wrap.addEventListener('click', e => {
+      const x = e.target.closest('[data-x]')?.dataset.x;
+      if (!x) return;
+      wrap.remove();
+      resolve(x === 'yes');
+    });
+    document.body.appendChild(wrap);
+  });
+}
+
+// Small pixel icons drawn with rects (no emojis).
+const ICONS = {
+  hub: '<svg viewBox="0 0 16 16" class="ico"><rect x="7" y="1" width="2" height="2"/><rect x="5" y="3" width="6" height="2"/><rect x="3" y="5" width="10" height="2"/><rect x="3" y="7" width="10" height="8"/><rect x="7" y="10" width="2" height="5" class="cut"/></svg>',
+  squad: '<svg viewBox="0 0 16 16" class="ico"><rect x="2" y="2" width="4" height="2"/><rect x="10" y="2" width="4" height="2"/><rect x="1" y="4" width="14" height="3"/><rect x="4" y="7" width="8" height="8"/></svg>',
+  settings: '<svg viewBox="0 0 16 16" class="ico"><rect x="7" y="1" width="2" height="3"/><rect x="7" y="12" width="2" height="3"/><rect x="1" y="7" width="3" height="2"/><rect x="12" y="7" width="3" height="2"/><rect x="4" y="4" width="8" height="8"/><rect x="7" y="7" width="2" height="2" class="cut"/></svg>',
+  menu: '<svg viewBox="0 0 16 16" class="ico"><rect x="3" y="1" width="9" height="14"/><rect x="5" y="3" width="5" height="10" class="cut"/><rect x="8" y="8" width="1" height="1"/></svg>'
+};
+
+const shirt = color => `<svg viewBox="0 0 16 16" class="shirt"><rect x="2" y="2" width="4" height="2" fill="${color}"/><rect x="10" y="2" width="4" height="2" fill="${color}"/><rect x="1" y="4" width="14" height="3" fill="${color}"/><rect x="4" y="7" width="8" height="8" fill="${color}"/><rect x="6" y="2" width="4" height="1" fill="#1c1610"/></svg>`;
+
+function layout(content, active) {
+  const c = game.club;
+  return `
+    <header class="topbar">
+      <div class="club">${shirt(kitColor(c.kit))}<div><div class="club-name">${esc(c.name)}</div>
+      <div class="muted small">Season ${game.season} · Week ${game.week}</div></div></div>
+      <div class="gold"><span class="coin"></span>${game.gold.toLocaleString('en-US')}</div>
+    </header>
+    <main class="screen">${content}</main>
+    <nav class="bottomnav">
+      ${[['hub', 'Hub'], ['squad', 'Squad'], ['settings', 'Settings'], ['', 'Menu']].map(([p, l]) =>
+        `<button data-go="${p}" class="${active === p ? 'active' : ''}">${ICONS[p || 'menu']}<span>${l}</span></button>`).join('')}
+    </nav>`;
+}
+
+// ---------- screens ----------
+
+function screenTitle() {
+  return `
+    <div class="title-screen">
+      <div class="logo">
+        <div class="logo-small">A Tale of</div>
+        <div class="logo-big">Mud and Glory</div>
+        <div class="logo-sub">A fantasy football manager</div>
+      </div>
+      <div class="menu">
+        ${game ? `<button class="btn primary" data-go="hub">Continue</button>
+          <div class="muted small center">${esc(game.club.name)} · Season ${game.season}, Week ${game.week}<br>Saved ${fmtDateTime(game.savedAt)}</div>` : ''}
+        <button class="btn ${game ? '' : 'primary'}" data-go="new">New Game</button>
+        <button class="btn" data-act="gh-load">Load from GitHub</button>
+        <button class="btn" data-go="settings">Settings</button>
+      </div>
+      <div class="muted small version">v${VERSION}</div>
+    </div>`;
+}
+
+let draft = null;
+function newDraft() {
+  const r = rng(Date.now() >>> 0);
+  const v = villageName(r);
+  return { manager: draft?.manager || '', village: v, club: clubName(r, v), kit: draft?.kit || 'mud' };
+}
+
+function screenNew() {
+  draft = draft || newDraft();
+  return `
+    <div class="narrow">
+      <h1>New Game</h1>
+      <p class="muted">A village club with no money, no pitch worth the name and no hope. It is yours now.</p>
+      <form id="new-form" class="panel form">
+        <label>Your name<input name="manager" maxlength="30" required value="${esc(draft.manager)}" placeholder="Manager name"></label>
+        <label>Village<input name="village" maxlength="24" required value="${esc(draft.village)}"></label>
+        <label>Club name<input name="club" maxlength="32" required value="${esc(draft.club)}"></label>
+        <button type="button" class="btn small-btn" data-act="reroll">Roll new names</button>
+        <fieldset class="kits"><legend>Kit colour</legend>
+          ${KITS.map(k => `<label class="kit"><input type="radio" name="kit" value="${k.id}" ${draft.kit === k.id ? 'checked' : ''}>
+            ${shirt(k.color)}<span>${k.name}</span></label>`).join('')}
+        </fieldset>
+        <div class="row-buttons">
+          <button type="button" class="btn" data-go="">Back</button>
+          <button type="submit" class="btn primary">Take the job</button>
+        </div>
+      </form>
+    </div>`;
+}
+
+function readDraft() {
+  const f = document.getElementById('new-form');
+  if (!f) return;
+  const fd = new FormData(f);
+  draft = { manager: fd.get('manager'), village: fd.get('village'), club: fd.get('club'), kit: fd.get('kit') || 'mud' };
+}
+
+async function createGame() {
+  readDraft();
+  if (game && !(await confirmBox('Start over?', 'Your current save in this browser will be replaced. A save on GitHub stays until you save over it.', 'Start new game', true))) return;
+  const seed = Date.now() >>> 0;
+  const r = rng(seed);
+  const players = makeSquad(r, data);
+  const today = new Date().toISOString();
+  game = {
+    version: 1,
+    seed,
+    createdAt: today,
+    manager: draft.manager.trim(),
+    club: { name: draft.club.trim(), village: draft.village.trim(), kit: draft.kit, arena: { level: 1, name: 'Mud Field', capacity: 50 } },
+    season: 1,
+    week: 1,
+    gold: 2000,
+    nextId: players.length + 1,
+    players,
+    news: [
+      { week: 1, text: `The board of ${draft.club.trim()} has handed you the keys to the Mud Field. They also handed you a shovel.` },
+      { week: 1, text: `Welcome, ${draft.manager.trim()}. Your predecessor was trampled by a cow during training. The cow has not been punished.` },
+      { week: 1, text: 'The squad is small, cheap and mostly sober. Mostly.' }
+    ]
+  };
+  draft = null;
+  persist();
+  go('hub');
+}
+
+function squadStats() {
+  const ps = game.players;
+  const avg = Math.round(ps.reduce((s, p) => s + overall(p), 0) / ps.length);
+  const wages = ps.reduce((s, p) => s + p.contract.wage, 0);
+  const races = {};
+  ps.forEach(p => { races[p.race] = (races[p.race] || 0) + 1; });
+  return { avg, wages, races };
+}
+
+function screenHub() {
+  const s = squadStats();
+  const a = game.club.arena;
+  const raceList = Object.entries(s.races).sort((x, y) => y[1] - x[1])
+    .map(([id, n]) => `${n} ${n === 1 ? raceName(id) : data.raceById[id].plural}`).join(', ');
+  return layout(`
+    <section class="panel">
+      <h2>Next match</h2>
+      <p class="muted">No fixtures yet. The Village League schedule is still being argued over in the tavern.</p>
+    </section>
+    <section class="grid2">
+      <div class="panel">
+        <h2>Club</h2>
+        <dl class="facts">
+          <dt>Manager</dt><dd>${esc(game.manager)}</dd>
+          <dt>Village</dt><dd>${esc(game.club.village)}</dd>
+          <dt>Arena</dt><dd>${esc(a.name)} (${a.capacity} spectators)</dd>
+          <dt>League</dt><dd>Village League</dd>
+        </dl>
+      </div>
+      <div class="panel">
+        <h2>Squad</h2>
+        <dl class="facts">
+          <dt>Players</dt><dd>${game.players.length}</dd>
+          <dt>Average rating</dt><dd>${s.avg}</dd>
+          <dt>Wages</dt><dd>${s.wages} gold / week</dd>
+        </dl>
+        <p class="small muted">${esc(raceList)}</p>
+        <button class="btn small-btn" data-go="squad">View squad</button>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>News</h2>
+      <ul class="news">${game.news.slice().reverse().map(n => `<li><span class="muted small">Week ${n.week}</span> ${esc(n.text)}</li>`).join('')}</ul>
+    </section>`, 'hub');
+}
+
+const ovrClass = v => v >= 13 ? 'hi' : v >= 8 ? 'mid' : 'lo';
+
+function screenSquad() {
+  const groups = POSITIONS.map(pos => {
+    const list = game.players.filter(p => p.pos === pos).sort((a, b) => overall(b) - overall(a));
+    return `
+      <h2 class="group-title">${POS_NAMES[pos]} <span class="muted small">${list.length}</span></h2>
+      <div class="plist">
+        ${list.map(p => `
+          <button class="prow panel" data-go="player/${p.id}">
+            <span class="ovr ${ovrClass(overall(p))}">${overall(p)}</span>
+            <span class="pinfo"><span class="pname">${esc(p.name)}</span>
+              <span class="muted small">${raceName(p.race)} · ${p.pos} · Age ${p.age}</span></span>
+            <span class="cond" title="Condition"><span style="width:${p.condition}%"></span></span>
+          </button>`).join('')}
+      </div>`;
+  }).join('');
+  return layout(`<h1>Squad</h1>${groups}`, 'squad');
+}
+
+function statBar(k, v) {
+  return `<div class="stat"><span class="stat-key" title="${STAT_NAMES[k]}">${k}</span>
+    <span class="bar"><span class="fill ${ovrClass(v)}" style="width:${v * 5}%"></span></span>
+    <span class="stat-val">${v}</span></div>`;
+}
+
+function screenPlayer(id) {
+  const p = game.players.find(x => x.id === id);
+  if (!p) return layout('<p>Player not found.</p>', 'squad');
+  const race = data.raceById[p.race];
+  return layout(`
+    <button class="btn small-btn" data-go="squad">Back to squad</button>
+    <section class="panel player-head">
+      <span class="ovr big ${ovrClass(overall(p))}">${overall(p)}</span>
+      <div>
+        <h1>${esc(p.name)}</h1>
+        <div class="muted">${race.name} · ${p.pos} · Age ${p.age} · Level ${p.level}</div>
+      </div>
+    </section>
+    <section class="grid2">
+      <div class="panel">
+        <h2>Stats</h2>
+        ${STATS.map(k => statBar(k, p.stats[k])).join('')}
+      </div>
+      <div>
+        <div class="panel">
+          <h2>Traits</h2>
+          ${p.traits.map(t => `<div class="trait"><strong>${esc(data.traits[t].name)}</strong><div class="small muted">${esc(data.traits[t].desc)}</div></div>`).join('')}
+        </div>
+        <div class="panel">
+          <h2>Status</h2>
+          <dl class="facts">
+            <dt>Condition</dt><dd>${p.condition}%</dd>
+            <dt>Morale</dt><dd>${p.morale}%</dd>
+            <dt>Injury</dt><dd>${p.injury ? esc(p.injury.name) : 'None'}</dd>
+            <dt>XP</dt><dd>${p.xp}</dd>
+          </dl>
+        </div>
+        <div class="panel">
+          <h2>Contract</h2>
+          <dl class="facts">
+            <dt>Wage</dt><dd>${p.contract.wage} gold / week</dd>
+            <dt>Length</dt><dd>${p.contract.seasons} ${p.contract.seasons === 1 ? 'season' : 'seasons'}</dd>
+          </dl>
+        </div>
+      </div>
+    </section>`, 'squad');
+}
+
+function screenSettings() {
+  const g = settings.gh;
+  const body = `
+    <h1>Settings</h1>
+    <section class="panel form">
+      <h2>Gameplay</h2>
+      <label class="toggle"><input type="checkbox" data-set="gore" ${settings.gore ? 'checked' : ''}><span></span>Blood and gore</label>
+      <label class="toggle"><input type="checkbox" data-set="deaths" ${settings.deaths ? 'checked' : ''}><span></span>Players can die on the pitch</label>
+      <label>Match speed
+        <select data-set="speed">
+          ${['slow', 'normal', 'fast'].map(s => `<option value="${s}" ${settings.speed === s ? 'selected' : ''}>${s[0].toUpperCase() + s.slice(1)}</option>`).join('')}
+        </select>
+      </label>
+    </section>
+    <section class="panel form">
+      <h2>GitHub save</h2>
+      <p class="small muted">The game is always saved in this browser. With a GitHub token it can also be saved to a file in your repo, so you can continue on another device.</p>
+      <label>Owner<input data-gh="owner" value="${esc(g.owner)}"></label>
+      <label>Repo<input data-gh="repo" value="${esc(g.repo)}"></label>
+      <label>File path<input data-gh="path" value="${esc(g.path)}"></label>
+      <label>Token<input data-gh="token" type="password" value="${esc(g.token)}" placeholder="github_pat_..." autocomplete="off"></label>
+      <div class="row-buttons">
+        <button class="btn" data-act="gh-load">Load from GitHub</button>
+        <button class="btn primary" data-act="gh-save" ${game ? '' : 'disabled'}>Save to GitHub</button>
+      </div>
+      ${game ? `<p class="small muted">Last saved in this browser: ${fmtDateTime(game.savedAt)}</p>` : ''}
+    </section>
+    <section class="panel form">
+      <h2>Backup</h2>
+      <div class="row-buttons">
+        <button class="btn" data-act="export" ${game ? '' : 'disabled'}>Export save file</button>
+        <label class="btn file-btn">Import save file<input type="file" accept=".json,application/json" data-act-change="import"></label>
+      </div>
+    </section>
+    ${game ? `<section class="panel form">
+      <h2>Danger zone</h2>
+      <button class="btn danger" data-act="delete">Delete save in this browser</button>
+    </section>` : ''}
+    <p class="muted small center">A Tale of Mud and Glory v${VERSION}</p>`;
+  return game ? layout(body, 'settings') : `<div class="narrow"><button class="btn small-btn" data-go="">Back</button>${body}</div>`;
+}
+
+// ---------- actions ----------
+
+function needToken() {
+  if (settings.gh.token) return false;
+  toast('Add your GitHub token in Settings first.', 'bad');
+  if (!location.hash.startsWith('#/settings')) go('settings');
+  return true;
+}
+
+const actions = {
+  reroll() {
+    readDraft();
+    const r = rng(Date.now() >>> 0);
+    draft.village = villageName(r);
+    draft.club = clubName(r, draft.village);
+    render();
+  },
+  async 'gh-save'(btn) {
+    if (!game || needToken()) return;
+    btn.disabled = true;
+    try { await ghSave(settings.gh, game); toast('Saved to GitHub.', 'good'); }
+    catch (e) { toast(e.message, 'bad'); }
+    btn.disabled = false;
+  },
+  async 'gh-load'(btn) {
+    if (needToken()) return;
+    btn.disabled = true;
+    try {
+      const g = await ghLoad(settings.gh);
+      if (!g) { toast('No save file found on GitHub yet.', 'bad'); }
+      else if (!isValidSave(g)) { toast('The file on GitHub is not a valid save.', 'bad'); }
+      else if (!game || await confirmBox('Load from GitHub?', `This replaces the save in this browser with ${g.club.name}, season ${g.season}, week ${g.week}.`, 'Load')) {
+        game = g; saveGame(game); toast('Loaded from GitHub.', 'good'); go('hub');
+      }
+    } catch (e) { toast(e.message, 'bad'); }
+    btn.disabled = false;
+  },
+  export() {
+    const d = new Date();
+    const p = n => String(n).padStart(2, '0');
+    const name = `mud-and-glory-save-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.json`;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(game, null, 2)], { type: 'application/json' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+  async delete() {
+    if (await confirmBox('Delete save?', 'This removes the game from this browser. It cannot be undone. A save on GitHub is not affected.', 'Delete', true)) {
+      deleteGame(); game = null; toast('Save deleted.'); go('');
+    }
+  }
+};
+
+async function importFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  try {
+    const g = JSON.parse(await file.text());
+    if (!isValidSave(g)) throw new Error();
+    if (!game || await confirmBox('Import save?', `This replaces the save in this browser with ${g.club.name}, season ${g.season}, week ${g.week}.`, 'Import')) {
+      game = g; saveGame(game); toast('Save imported.', 'good'); go('hub');
+    }
+  } catch { toast('That file is not a valid save.', 'bad'); }
+  input.value = '';
+}
+
+document.addEventListener('click', e => {
+  const goEl = e.target.closest('[data-go]');
+  if (goEl) { if (location.hash.startsWith('#/new')) readDraft(); go(goEl.dataset.go); return; }
+  const act = e.target.closest('[data-act]');
+  if (act && actions[act.dataset.act]) actions[act.dataset.act](act);
+});
+
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.set) {
+    settings[t.dataset.set] = t.type === 'checkbox' ? t.checked : t.value;
+    saveSettings(settings);
+  } else if (t.dataset.gh) {
+    settings.gh[t.dataset.gh] = t.value.trim();
+    saveSettings(settings);
+    toast('Saved.');
+  } else if (t.dataset.actChange === 'import') {
+    importFile(t);
+  }
+});
+
+document.addEventListener('submit', e => {
+  if (e.target.id === 'new-form') { e.preventDefault(); createGame(); }
+});
+
+// ---------- router ----------
+
+function render() {
+  const [path, arg] = location.hash.replace(/^#\/?/, '').split('/');
+  const needsGame = ['hub', 'squad', 'player'].includes(path);
+  if (needsGame && !game) { go(''); return; }
+  const screens = {
+    '': screenTitle, new: screenNew, hub: screenHub, squad: screenSquad,
+    player: () => screenPlayer(arg), settings: screenSettings
+  };
+  $app.innerHTML = (screens[path] || screenTitle)();
+  $app.className = path === '' ? 'is-title' : '';
+  window.scrollTo(0, 0);
+}
+
+window.addEventListener('hashchange', render);
+
+loadData().then(render).catch(() => {
+  $app.innerHTML = '<div class="narrow panel"><h1>Something broke</h1><p>The game data could not be loaded. Try reloading the page.</p></div>';
+});
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}

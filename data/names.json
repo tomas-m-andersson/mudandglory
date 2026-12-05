@@ -1,0 +1,34 @@
+{
+  "human": {
+    "first": ["Aldric", "Bram", "Cedric", "Edwin", "Gareth", "Hugo", "Jory", "Osric", "Piers", "Rowan", "Tobin", "Wat", "Ned", "Hal", "Godric", "Bertram", "Ulric", "Colm"],
+    "last": ["Ashdown", "Barrow", "Cobb", "Fenwick", "Hale", "Marsh", "Millward", "Thatcher", "Wainwright", "Cole", "Dunmore", "Plough", "Ruddock", "Stack"]
+  },
+  "dwarf": {
+    "first": ["Thrain", "Borin", "Durgan", "Hargin", "Kili", "Moradin", "Orsik", "Rurik", "Tordek", "Vondal", "Baern", "Gimrik", "Dolgrin"],
+    "last": ["Ironbelly", "Stonefist", "Anvilbeard", "Deepdelver", "Hammerhand", "Coppervein", "Granitejaw", "Ironhelm", "Ale-Barrel"]
+  },
+  "elf": {
+    "first": ["Aelar", "Caelynn", "Erevan", "Galinndan", "Ivellios", "Lucan", "Naivara", "Riardon", "Soveliss", "Thamior", "Varis", "Mialee"],
+    "last": ["Silverleaf", "Moonwhisper", "Starbreeze", "Amakiir", "Galanodel", "Holimion", "Nailo", "Siannodel", "Xiloscient"]
+  },
+  "halfling": {
+    "first": ["Alton", "Cade", "Eldon", "Finnan", "Garret", "Lyle", "Merric", "Milo", "Osborn", "Perrin", "Roscoe", "Wellby"],
+    "last": ["Brushgather", "Goodbarrel", "Greenbottle", "Hilltopple", "Tealeaf", "Thorngage", "Underbough", "Puddlefoot"]
+  },
+  "orc": {
+    "first": ["Grukk", "Dench", "Feng", "Gell", "Holg", "Imsh", "Krusk", "Mhurren", "Ront", "Shump", "Thokk", "Urzul", "Brakk"],
+    "last": ["Skullsplitter", "Bonecrusher", "Gutripper", "Ironjaw", "Bloodfang", "Shinbreaker", "Neckbiter", "Mudstomper"]
+  },
+  "goblin": {
+    "first": ["Snikkit", "Grizzle", "Nob", "Skab", "Fizzwick", "Rotgut", "Snot", "Gibbit", "Wazzle", "Krik", "Sneb", "Pox"],
+    "last": ["the Quick", "Ankle-Biter", "Two-Teeth", "Pocketpicker", "No-Nose", "Ditchrunner", "the Liar", "Fleabag"]
+  },
+  "troll": {
+    "first": ["Gorm", "Hrungnir", "Brug", "Oggle", "Mugg", "Thrask", "Uld", "Krog", "Bolm"],
+    "last": ["Bridgekeeper", "Mosshide", "Bogsucker", "Rockgnaw", "the Unkillable", "Stinkfoot", "Longarms"]
+  },
+  "golem": {
+    "first": ["Slab", "Pebble", "Cairn", "Basalt", "Lintel", "Flint", "Menhir", "Cobble", "Quarry"],
+    "last": ["Mk I", "Mk II", "Mk III", "the Unmoved", "of the Old Wall", "the Patient", "the Doorstop"]
+  }
+}
