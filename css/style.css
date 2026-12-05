@@ -232,8 +232,20 @@ p { margin: 0 0 10px; }
 .feed { list-style: none; margin: 0; padding: 12px; flex: 1; overflow-y: auto; }
 .ev {
   display: flex; gap: 10px; padding: 10px 12px; margin-bottom: 8px;
-  background: var(--panel); border-left: 6px solid var(--edge); animation: evin 0.25s ease-out;
+  background: var(--panel); border: 0 solid var(--kit, var(--edge)); animation: evin 0.25s ease-out;
 }
+/* Home team events sit to the left, away team events to the right. */
+.ev.home { border-left-width: 8px; margin-right: 36px; }
+.ev.away { border-right-width: 8px; margin-left: 36px; }
+.ev.neutral { margin: 0 18px 8px; border-top-width: 2px; border-bottom-width: 2px; border-color: var(--edge); }
+.ev-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ev-team {
+  align-self: flex-start; font-size: 11px; text-transform: uppercase; letter-spacing: 1px;
+  padding: 2px 6px; color: var(--ink); background: var(--edge);
+}
+.ev.away .ev-team { align-self: flex-end; }
+.hl-team { position: relative; display: flex; justify-content: center; margin-bottom: 10px; }
+.hl-team .ev-team { align-self: center; font-size: 13px; }
 .ev-min { color: var(--muted); width: 34px; flex: none; }
 .ev.goal { background: #3a2f14; color: var(--gold); }
 .ev.red, .ev.death, .ev.abandoned { background: #3a1410; }

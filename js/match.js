@@ -237,7 +237,7 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
     if (!active(def).length || !active(att).length) return;
 
     if (r() < 0.16) {
-      say(min, 'quiet', { a: pick(active(att)).p.name });
+      say(min, 'quiet', { a: pick(active(att)).p.name }, { team: att.side });
       return;
     }
 

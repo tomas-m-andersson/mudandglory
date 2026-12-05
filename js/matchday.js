@@ -149,15 +149,28 @@ export function screenMatch() {
 }
 
 function kitFor(side) { return ctx.kitColor(side === 'home' ? live.match.home.kit : live.match.away.kit); }
+function teamName(side) { return side === 'home' ? live.match.home.name : live.match.away.name; }
+
+// Dark or light text, whichever reads best on the kit colour.
+function inkOn(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.55 ? '#1c1610' : '#eadfc8';
+}
+
+function teamChip(side) {
+  const c = kitFor(side);
+  return `<span class="ev-team" style="background:${c};color:${inkOn(c)}">${ctx.esc(teamName(side))}</span>`;
+}
 
 function showEvent(e) {
   const feed = document.getElementById('feed');
   if (!feed) return;
   const li = document.createElement('li');
-  li.className = `ev ${e.kind || ''}`;
-  if (e.team) li.style.borderLeftColor = kitFor(e.team);
+  li.className = `ev ${e.kind || ''} ${e.team || 'neutral'}`;
+  if (e.team) li.style.setProperty('--kit', kitFor(e.team));
   live.shown++;
-  li.innerHTML = `<span class="ev-min">${e.min}'</span><span>${ctx.esc(e.text)}</span>`;
+  li.innerHTML = `<span class="ev-min">${e.min}'</span><span class="ev-body">${e.team ? teamChip(e.team) : ''}<span>${ctx.esc(e.text)}</span></span>`;
   feed.prepend(li);
   document.getElementById('sb-score').textContent = `${e.score[0]} - ${e.score[1]}`;
   document.getElementById('sb-min').textContent = `${e.min}'`;
@@ -170,6 +183,7 @@ function showHighlight(e) {
   box.innerHTML = `<div class="hl ${e.kind}" data-act="match-continue" style="--kit:${e.team ? kitFor(e.team) : '#d9a441'}">
     ${gore ? '<div class="blood"></div>' : ''}
     <div class="hl-title">${HIGHLIGHT_TITLES[e.kind] || ''}</div>
+    ${e.team ? `<div class="hl-team">${teamChip(e.team)}</div>` : ''}
     <div class="hl-text">${ctx.esc(e.text)}</div>
     <div class="hl-hint muted small">Tap to continue</div></div>`;
   box.classList.add('show');
@@ -399,7 +413,7 @@ export function screenReport() {
     </section>
     <section class="panel">
       <h2>Key moments</h2>
-      ${rep.key.length ? `<ul class="key">${rep.key.map(e => `<li><span class="kbadge ${e.kind}">${icon(e.kind)}</span><span class="ev-min">${e.min}'</span><span>${esc(e.text)}</span></li>`).join('')}</ul>` : '<p class="muted">A dull affair. Nothing worth singing about.</p>'}
+      ${rep.key.length ? `<ul class="key">${rep.key.map(e => `<li><span class="kbadge ${e.kind}">${icon(e.kind)}</span><span class="ev-min">${e.min}'</span><span class="ev-body">${e.team ? `<span class="ev-team" style="background:${kitColor(e.team === 'home' ? rep.homeKit : rep.awayKit)};color:${inkOn(kitColor(e.team === 'home' ? rep.homeKit : rep.awayKit))}">${esc(e.team === 'home' ? rep.home : rep.away)}</span>` : ''}<span>${esc(e.text)}</span></span></li>`).join('')}</ul>` : '<p class="muted">A dull affair. Nothing worth singing about.</p>'}
     </section>
     <section class="panel">
       <h2>Your players</h2>
