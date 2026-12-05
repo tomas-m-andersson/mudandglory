@@ -1,9 +1,10 @@
 import { STATS, STAT_NAMES, POSITIONS, POS_NAMES, rng, overall, makeSquad, villageName, clubName } from './gen.js';
 import { loadSettings, saveSettings, loadGame, saveGame, deleteGame, fmtDateTime, isValidSave } from './state.js';
 import { ghLoad, ghSave } from './github.js';
-import { initMatchday, DEFAULT_TACTICS, ensureOpponent, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, togglePause } from './matchday.js';
+import { createLeague, startNewSeason, userFixture, table, ROUNDS, ordinal, hasPlayed, awayKit, club as getClub } from './league.js';
+import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, togglePause } from './matchday.js';
 
-const VERSION = '0.2.5';
+const VERSION = '0.3.0';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -31,9 +32,15 @@ function migrate(g) {
   if (!g) return g;
   g.tactics = { ...DEFAULT_TACTICS, ...(g.tactics || {}) };
   g.matchCount = g.matchCount || 0;
+  if (!g.league) {
+    // Saves from before the league: drop any friendly in progress and start the league.
+    delete g.opponent;
+    delete g.pendingMatch;
+    createLeague(g, data, KITS);
+    g.news.push({ week: 1, text: `The ${g.league.name} is finally ready. Friendlies are over. From now on, every point counts.` });
+  }
   return g;
 }
-game = migrate(game);
 
 async function loadData() {
   const [races, traits, names, commentary] = await Promise.all(
@@ -79,6 +86,7 @@ const ICONS = {
   hub: '<svg viewBox="0 0 16 16" class="ico"><rect x="7" y="1" width="2" height="2"/><rect x="5" y="3" width="6" height="2"/><rect x="3" y="5" width="10" height="2"/><rect x="3" y="7" width="10" height="8"/><rect x="7" y="10" width="2" height="5" class="cut"/></svg>',
   squad: '<svg viewBox="0 0 16 16" class="ico"><rect x="2" y="2" width="4" height="2"/><rect x="10" y="2" width="4" height="2"/><rect x="1" y="4" width="14" height="3"/><rect x="4" y="7" width="8" height="8"/></svg>',
   settings: '<svg viewBox="0 0 16 16" class="ico"><rect x="7" y="1" width="2" height="3"/><rect x="7" y="12" width="2" height="3"/><rect x="1" y="7" width="3" height="2"/><rect x="12" y="7" width="3" height="2"/><rect x="4" y="4" width="8" height="8"/><rect x="7" y="7" width="2" height="2" class="cut"/></svg>',
+  league: '<svg viewBox="0 0 16 16" class="ico"><rect x="3" y="2" width="10" height="6"/><rect x="1" y="3" width="2" height="3"/><rect x="13" y="3" width="2" height="3"/><rect x="5" y="8" width="6" height="2"/><rect x="7" y="10" width="2" height="2"/><rect x="4" y="12" width="8" height="3"/></svg>',
   menu: '<svg viewBox="0 0 16 16" class="ico"><rect x="3" y="1" width="9" height="14"/><rect x="5" y="3" width="5" height="10" class="cut"/><rect x="8" y="8" width="1" height="1"/></svg>'
 };
 
@@ -94,7 +102,7 @@ function layout(content, active) {
     </header>
     <main class="screen">${content}</main>
     <nav class="bottomnav">
-      ${[['hub', 'Hub'], ['squad', 'Squad'], ['settings', 'Settings'], ['', 'Menu']].map(([p, l]) =>
+      ${[['hub', 'Hub'], ['squad', 'Squad'], ['league', 'League'], ['settings', 'Settings'], ['', 'Menu']].map(([p, l]) =>
         `<button data-go="${p}" class="${active === p ? 'active' : ''}">${ICONS[p || 'menu']}<span>${l}</span></button>`).join('')}
     </nav>`;
 }
@@ -183,6 +191,8 @@ async function createGame() {
       { week: 1, text: 'The squad is small, cheap and mostly sober. Mostly.' }
     ]
   };
+  createLeague(game, data, KITS);
+  game.news.push({ week: 1, text: `${game.club.name} have been entered into the ${game.league.name}. Seven other clubs, fourteen rounds, no mercy.` });
   draft = null;
   resetLive();
   persist();
@@ -198,6 +208,61 @@ function squadStats() {
   return { avg, wages, races };
 }
 
+function nextMatchCard() {
+  const reportBtn = game.lastReport ? '<button class="btn small-btn" data-go="report">Last match report</button>' : '';
+  if (game.seasonOver) {
+    const ls = game.lastSeason || {};
+    return `<h2>Season ${game.season} is over</h2>
+      <p>You finished <strong>${ordinal(ls.position)}</strong> with ${ls.points} points. ${ls.position === 1 ? 'Champions!' : `Champions: ${esc(ls.champion)}.`}</p>
+      <div class="row-buttons">${reportBtn}<button class="btn" data-go="league">Final table</button>
+      <button class="btn primary" data-act="new-season">Start season ${game.season + 1}</button></div>`;
+  }
+  const info = userFixture(game);
+  if (!info) return '<p class="muted">No match scheduled.</p>';
+  const { opp, userSide } = info;
+  return `<h2>Next match</h2>
+    <div class="next-match">${shirt(kitColor(userSide === 'home' ? awayKit(game.club.kit, opp.kit) : opp.kit))}<div><strong>${userSide === 'home' ? 'Home' : 'Away'} vs ${esc(opp.name)}</strong>
+      <div class="muted small">${esc(game.league.name)}, round ${game.league.round + 1} of ${ROUNDS}.${hasPlayed(game) ? ` They are ${ordinal(table(game).findIndex(r => r.id === opp.id) + 1)}.` : ''}</div></div></div>
+    <div class="row-buttons">${reportBtn}
+      ${game.pendingMatch
+        ? '<button class="btn primary" data-go="match">Resume match</button>'
+        : '<button class="btn primary" data-go="prematch">Prepare match</button>'}
+    </div>`;
+}
+
+let leagueTab = 'table';
+function screenLeague() {
+  const l = game.league;
+  const t = table(game);
+  const name = id => esc(getClub(game, id).name);
+  const tableHtml = `
+    <table class="ltable">
+      <thead><tr><th>#</th><th class="lclub">Club</th><th>P</th><th>W</th><th>D</th><th>L</th><th class="wide">GF</th><th class="wide">GA</th><th>GD</th><th>Pts</th></tr></thead>
+      <tbody>${t.map((r, i) => `<tr class="${r.id === 'user' ? 'me' : ''} ${i < 2 ? 'promo' : ''}">
+        <td>${i + 1}</td><td class="lclub">${shirt(kitColor(r.kit))}<span>${esc(r.name)}</span></td>
+        <td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td class="wide">${r.gf}</td><td class="wide">${r.ga}</td>
+        <td>${r.gd > 0 ? '+' : ''}${r.gd}</td><td class="pts">${r.pts}</td></tr>`).join('')}</tbody>
+    </table>
+    <p class="small muted">The top two will be promoted once the Shire League exists.</p>`;
+  const fixturesHtml = l.fixtures.map((round, i) => `
+    <div class="round ${i === l.round && !game.seasonOver ? 'current' : ''}">
+      <h3>Round ${i + 1}${i === l.round && !game.seasonOver ? ' <span class="muted small">next</span>' : ''}</h3>
+      ${round.map(f => {
+        const res = l.results.find(x => x.round === i && x.h === f.h && x.a === f.a);
+        const mine = f.h === 'user' || f.a === 'user';
+        return `<div class="res-row ${mine ? 'me' : ''}"><span class="rh">${name(f.h)}</span><span class="rs">${res ? `${res.hs} - ${res.as}` : 'vs'}</span><span class="ra">${name(f.a)}</span></div>`;
+      }).join('')}
+    </div>`).join('');
+  return layout(`
+    <h1>${esc(l.name)}</h1>
+    <p class="muted small">Season ${game.season} · ${game.seasonOver ? 'Finished' : `Round ${l.round + 1} of ${ROUNDS}`}</p>
+    <div class="seg tabs">
+      <button class="${leagueTab === 'table' ? 'on' : ''}" data-act="league-tab" data-tab="table">Table</button>
+      <button class="${leagueTab === 'fixtures' ? 'on' : ''}" data-act="league-tab" data-tab="fixtures">Fixtures</button>
+    </div>
+    <section class="panel">${leagueTab === 'table' ? tableHtml : fixturesHtml}</section>`, 'league');
+}
+
 function screenHub() {
   const s = squadStats();
   const a = game.club.arena;
@@ -205,15 +270,7 @@ function screenHub() {
     .map(([id, n]) => `${n} ${n === 1 ? raceName(id) : data.raceById[id].plural}`).join(', ');
   return layout(`
     <section class="panel">
-      <h2>Next match</h2>
-      <div class="next-match">${shirt(kitColor(ensureOpponent().kit))}<div><strong>Friendly vs ${esc(ensureOpponent().name)}</strong>
-        <div class="muted small">The league starts soon. Until then, friendlies keep the squad sharp. And bleeding.</div></div></div>
-      <div class="row-buttons">
-        ${game.lastReport ? '<button class="btn small-btn" data-go="report">Last match report</button>' : ''}
-        ${game.pendingMatch
-          ? '<button class="btn primary" data-go="match">Resume match</button>'
-          : '<button class="btn primary" data-go="prematch">Prepare match</button>'}
-      </div>
+      ${nextMatchCard()}
     </section>
     <section class="grid2">
       <div class="panel">
@@ -222,7 +279,7 @@ function screenHub() {
           <dt>Manager</dt><dd>${esc(game.manager)}</dd>
           <dt>Village</dt><dd>${esc(game.club.village)}</dd>
           <dt>Arena</dt><dd>${esc(a.name)} (${a.capacity} spectators)</dd>
-          <dt>League</dt><dd>Village League</dd>
+          <dt>League</dt><dd>${esc(game.league.name)}${hasPlayed(game) ? `, ${ordinal(table(game).findIndex(r => r.id === 'user') + 1)}` : ''}</dd>
         </dl>
       </div>
       <div class="panel">
@@ -300,6 +357,7 @@ function screenPlayer(id) {
             <dt>Morale</dt><dd>${p.morale}%</dd>
             <dt>Injury</dt><dd>${p.injury ? `<span class="injured">${esc(p.injury.name)}, ${p.injury.weeks} ${p.injury.weeks === 1 ? 'week' : 'weeks'}</span>` : 'None'}</dd>
             <dt>Suspension</dt><dd>${p.suspended ? `<span class="injured">${p.suspended} ${p.suspended === 1 ? 'match' : 'matches'}</span>` : 'None'}</dd>
+            <dt>Yellow cards</dt><dd>${p.seasonYellows || 0} this season</dd>
             <dt>XP</dt><dd>${p.xp}</dd>
           </dl>
         </div>
@@ -367,6 +425,13 @@ function needToken() {
 
 const actions = {
   kickoff() { kickoff(); },
+  'league-tab'(btn) { leagueTab = btn.dataset.tab; render(); },
+  'new-season'() {
+    if (!game.seasonOver) return;
+    startNewSeason(game, data, KITS);
+    persist();
+    render();
+  },
   'match-speed'() { cycleSpeed(); },
   'match-skip'() { skipMatch(); },
   'match-continue'() { continueMatch(); },
@@ -461,13 +526,13 @@ document.addEventListener('submit', e => {
 
 function render() {
   const [path, arg] = location.hash.replace(/^#\/?/, '').split('/');
-  const needsGame = ['hub', 'squad', 'player', 'prematch', 'match', 'report'].includes(path);
+  const needsGame = ['hub', 'squad', 'player', 'prematch', 'match', 'report', 'league'].includes(path);
   if (needsGame && !game) { go(''); return; }
   if (path !== 'match') leaveMatch();
   const screens = {
     '': screenTitle, new: screenNew, hub: screenHub, squad: screenSquad,
     player: () => screenPlayer(arg), settings: screenSettings,
-    prematch: screenPrematch, match: screenMatch, report: screenReport
+    prematch: screenPrematch, match: screenMatch, report: screenReport, league: screenLeague
   };
   $app.innerHTML = (screens[path] || screenTitle)();
   $app.className = path === '' ? 'is-title' : path === 'match' ? 'is-match' : '';
@@ -482,7 +547,8 @@ initMatchday({
   data, KITS, esc, shirt, kitColor, raceName, go, persist, layout, saveSettings
 });
 
-loadData().then(render).catch(() => {
+loadData().then(() => { game = migrate(game); if (game) persist(); render(); }).catch(e => {
+  console.error(e);
   $app.innerHTML = '<div class="narrow panel"><h1>Something broke</h1><p>The game data could not be loaded. Try reloading the page.</p></div>';
 });
 

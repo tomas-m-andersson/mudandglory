@@ -1,14 +1,14 @@
 // Match day: preparation, the live match and the report.
 
-import { rng, overall, makeSquad, makePlayer, villageName, clubName, int, pick, POSITIONS } from './gen.js';
+import { rng, overall } from './gen.js';
 import { createMatch, pickLineup, summary, FORMATIONS, MENTALITIES, AGGRESSIONS, TEMPOS } from './match.js';
+import { club, userFixture, applySquad, playOtherMatches, advanceRound, position, hasPlayed, awayKit, ROUNDS, ordinal } from './league.js';
 
 // Reading time per line: a base plus time per character, so long lines stay longer.
 const LINE_BASE = { slow: 3500, normal: 1800, fast: 900 };
 const LINE_PER_CHAR = { slow: 40, normal: 20, fast: 8 };
 const SUSPENSE_MS = { slow: 1500, normal: 1000, fast: 400 };
 const HIGHLIGHT_MS = { slow: 6000, normal: 4000, fast: 1800 };
-const KEY_STATS = { GK: ['GK', 'DIS'], DEF: ['DEF', 'STR'], MID: ['TEC', 'STA'], FWD: ['SHO', 'PAC'] };
 const HIGHLIGHT_TITLES = { goal: 'GOAL', red: 'RED CARD', injury: 'INJURY', death: 'DEATH ON THE PITCH', save: 'SAVE', abandoned: 'MATCH ABANDONED' };
 
 let ctx;
@@ -17,31 +17,6 @@ let live = null;
 export function initMatchday(c) { ctx = c; }
 
 export const DEFAULT_TACTICS = { formation: '4-4-2', mentality: 'Balanced', aggression: 'Hard', tempo: 'Mixed' };
-
-// ---------- opponent ----------
-
-export function ensureOpponent() {
-  const g = ctx.game;
-  if (g.opponent) return g.opponent;
-  const r = rng((g.seed + (g.matchCount || 0) * 7919 + 17) >>> 0);
-  const v = villageName(r);
-  let name = clubName(r, v);
-  if (name === g.club.name) name = `${v} Athletic`;
-  const players = makeSquad(r, ctx.data).map(p => ({ ...p, id: `o-${p.id}` }));
-  g.opponent = {
-    name,
-    kit: pick(r, ctx.KITS.filter(k => k.id !== g.club.kit)).id,
-    players,
-    tactics: {
-      formation: pick(r, Object.keys(FORMATIONS)),
-      mentality: pick(r, MENTALITIES),
-      aggression: pick(r, ['Clean', 'Hard', 'Hard', 'Dirty']),
-      tempo: pick(r, TEMPOS)
-    }
-  };
-  ctx.persist();
-  return g.opponent;
-}
 
 const avgRating = players => Math.round(players.reduce((s, p) => s + overall(p), 0) / players.length);
 
@@ -55,7 +30,9 @@ function select(name, options, value) {
 export function screenPrematch() {
   const { game, esc, shirt, kitColor, raceName } = ctx;
   if (game.pendingMatch) { setTimeout(() => ctx.go('match'), 0); return ''; }
-  const opp = ensureOpponent();
+  const info = userFixture(game);
+  if (!info) { setTimeout(() => ctx.go('hub'), 0); return ''; }
+  const { opp, userSide, home } = info;
   const t = game.tactics;
   const lineup = pickLineup(game.players, t.formation);
   const byId = Object.fromEntries(game.players.map(p => [p.id, p]));
@@ -65,12 +42,8 @@ export function screenPrematch() {
     <span class="pinfo"><span class="pname">${esc(p.name)}</span><span class="muted small">${raceName(p.race)}${p.pos !== role ? ` · plays ${p.pos}` : ''} · Condition ${p.condition}%</span></span></div>`;
   return ctx.layout(`
     <h1>Match Day</h1>
-    <section class="panel versus">
-      <div class="vs-team">${shirt(kitColor(game.club.kit))}<strong>${esc(game.club.name)}</strong><span class="muted small">Rating ${avgRating(game.players)}</span></div>
-      <div class="vs">vs</div>
-      <div class="vs-team">${shirt(kitColor(opp.kit))}<strong>${esc(opp.name)}</strong><span class="muted small">Rating ${avgRating(opp.players)}</span></div>
-    </section>
-    <p class="muted small center">Friendly at the ${esc(game.club.arena.name)}. No points, but injuries are real.</p>
+    ${versus(info)}
+    <p class="muted small center">${esc(game.league.name)}, round ${game.league.round + 1} of ${ROUNDS}. ${userSide === 'home' ? 'Home' : 'Away'} at the ${esc(home.arena.name)}.</p>
     <section class="panel form">
       <h2>Tactics</h2>
       <div class="grid2 tight">
@@ -95,11 +68,21 @@ export function screenPrematch() {
     </div>`, 'hub');
 }
 
+function versus({ opp, userSide }) {
+  const { game, esc, shirt, kitColor } = ctx;
+  const me = club(game, 'user');
+  const played = hasPlayed(game);
+  const [h, a] = userSide === 'home' ? [me, opp] : [opp, me];
+  const team = c => `<div class="vs-team">${shirt(kitColor(c === a ? awayKit(h.kit, c.kit) : c.kit))}<strong>${esc(c.name)}</strong>
+    <span class="muted small">${played ? `${ordinal(position(game, c.id))} · ` : ''}Rating ${avgRating(c.players)}</span></div>`;
+  return `<section class="panel versus">${team(h)}<div class="vs">vs</div>${team(a)}</section>`;
+}
+
 export function setTactic(name, value) {
   ctx.game.tactics[name] = value;
   ctx.persist();
   if (live && !live.match.done && !live.applied) {
-    live.match.setTactics('home', { [name]: value });
+    live.match.setTactics(live.userSide, { [name]: value });
     // Remember when the change was made, so a resumed match plays out the same way.
     ctx.game.pendingMatch.changes.push({ step: live.steps, patch: { [name]: value } });
     ctx.persist();
@@ -111,9 +94,14 @@ export function setTactic(name, value) {
 export function kickoff() {
   const { game, settings } = ctx;
   if (game.pendingMatch) { ctx.go('match'); return; }
-  ensureOpponent();
+  const info = userFixture(game);
+  if (!info) return;
   game.pendingMatch = {
-    seed: (game.seed + (game.matchCount || 0) * 104729 + 1) >>> 0,
+    season: game.season,
+    round: game.league.round,
+    userSide: info.userSide,
+    oppId: info.opp.id,
+    seed: (game.seed + game.season * 100003 + game.league.round * 101 + 1) >>> 0,
     tactics: { ...game.tactics },
     settings: { gore: settings.gore, deaths: settings.deaths },
     steps: 0,
@@ -130,20 +118,21 @@ export function kickoff() {
 function buildLive() {
   const { game, data } = ctx;
   const pm = game.pendingMatch;
-  const opp = game.opponent;
+  const me = club(game, 'user');
+  const opp = club(game, pm.oppId);
   const clone = ps => ps.map(p => ({ ...p, stats: { ...p.stats } }));
-  const homePlayers = clone(game.players);
-  const awayPlayers = clone(opp.players);
-  const match = createMatch({
-    home: { name: game.club.name, kit: game.club.kit, players: homePlayers, tactics: { ...pm.tactics }, lineup: pickLineup(homePlayers, pm.tactics.formation) },
-    away: { name: opp.name, kit: opp.kit, players: awayPlayers, tactics: { ...opp.tactics }, lineup: pickLineup(awayPlayers, opp.tactics.formation) },
-    seed: pm.seed, settings: pm.settings, text: data.commentary, crowd: game.club.arena.capacity
-  });
-  const applyChanges = step => pm.changes.filter(c => c.step === step).forEach(c => match.setTactics('home', c.patch));
+  const mine = clone(me.players), theirs = clone(opp.players);
+  const myTeam = { name: me.name, kit: me.kit, players: mine, tactics: { ...pm.tactics }, lineup: pickLineup(mine, pm.tactics.formation) };
+  const oppTeam = { name: opp.name, kit: opp.kit, players: theirs, tactics: { ...opp.tactics }, lineup: pickLineup(theirs, opp.tactics.formation) };
+  const [home, away] = pm.userSide === 'home' ? [myTeam, oppTeam] : [oppTeam, myTeam];
+  away.kit = awayKit(home.kit, away.kit);
+  const homeClub = pm.userSide === 'home' ? me : opp;
+  const match = createMatch({ home, away, seed: pm.seed, settings: pm.settings, text: data.commentary, crowd: homeClub.arena.capacity });
+  const applyChanges = step => pm.changes.filter(c => c.step === step).forEach(c => match.setTactics(pm.userSide, c.patch));
   for (let i = 0; i < pm.steps; i++) { applyChanges(i); match.next(); }
   applyChanges(pm.steps);
   live = {
-    match, steps: pm.steps, shown: 0, restoreTo: pm.shown,
+    match, userSide: pm.userSide, steps: pm.steps, shown: 0, restoreTo: pm.shown,
     queue: match.events.slice(pm.shown), timer: null, applied: false,
     paused: false, waiting: false
   };
@@ -159,7 +148,7 @@ export function screenMatch() {
   if (!live) { setTimeout(() => ctx.go('hub'), 0); return ''; }
   const { esc, shirt, kitColor } = ctx;
   const m = live.match;
-  const t = { ...ctx.game.pendingMatch?.tactics, ...m.home.tactics };
+  const t = m[live.userSide].tactics;
   const seg = (name, list, value) => `<div class="seg" data-seg="${name}">${list.map(v => `<button class="${v === value ? 'on' : ''}" data-segval="${v}">${v === 'Slow build-up' ? 'Slow' : v}</button>`).join('')}</div>`;
   setTimeout(startLoop, 0);
   return `
@@ -363,90 +352,44 @@ export function finishInBackground() {
 function applyResult() {
   if (live.applied) return;
   live.applied = true;
-  delete ctx.game.pendingMatch;
-  const { game, data } = ctx;
+  const { game, data, settings } = ctx;
+  const pm = game.pendingMatch;
+  delete game.pendingMatch;
   const m = live.match;
   const sum = summary(m);
-  const r = rng((game.seed + (game.matchCount || 0) * 31 + 5) >>> 0);
-  const news = [];
-  const byId = Object.fromEntries(game.players.map(p => [p.id, p]));
-  const mine = sum.players.filter(s => s.side === 'home');
+  const us = live.userSide, them = us === 'home' ? 'away' : 'home';
+  const me = club(game, 'user'), opp = club(game, pm.oppId);
+  const r = rng((pm.seed ^ 0x2545f491) >>> 0);
+  const withPotm = side => sum.players.filter(s => s.side === side).map(s => ({ ...s, potm: s.id === sum.potm }));
 
-  // Suspended players have now served one match.
-  for (const p of game.players) {
-    if (p.suspended) { p.suspended--; if (p.suspended <= 0) delete p.suspended; }
-  }
+  const news = applySquad(game, data, me, withPotm(us), opp.name, r);
+  applySquad(game, data, opp, withPotm(them), me.name, r);
 
-  for (const s of mine) {
-    const p = byId[s.id];
-    if (!p) continue;
-    if (s.dead) {
-      game.graveyard = game.graveyard || [];
-      game.graveyard.push({ name: p.name, race: p.race, season: game.season, week: game.week, opponent: m.away.name });
-      game.players = game.players.filter(x => x.id !== p.id);
-      news.push(`${p.name} died on the pitch against ${m.away.name}. The village will hold a wake. The ale is on the club.`);
-      continue;
-    }
-    p.condition = Math.max(30, p.condition - Math.round(12 + s.minutes / 3));
-    p.xp += 10 + s.goals * 10 + (sum.potm === s.id ? 15 : 0);
-    while (p.level < 5 && p.xp >= p.level * 80) {
-      p.level++;
-      for (const k of KEY_STATS[p.pos]) p.stats[k] = Math.min(20, p.stats[k] + 1);
-      news.push(`${p.name} has reached level ${p.level}.`);
-    }
-    if (s.injury && !(s.injury.level === 'light' && s.injury.weeks === 0)) {
-      p.injury = { name: s.injury.name, level: s.injury.level, weeks: s.injury.weeks + 1 };
-      if (s.injury.level === 'permanent') {
-        const k = pick(r, ['PAC', 'STR', 'TEC']);
-        p.stats[k] = Math.max(1, p.stats[k] - 2);
-        news.push(`${p.name} suffered a ${s.injury.name.toLowerCase()} injury. He will never be quite the same (-2 ${k}).`);
-      } else if (s.injury.level === 'serious') {
-        news.push(`${p.name} is out for ${s.injury.weeks} weeks with a ${s.injury.name.toLowerCase()}.`);
-      }
-    }
-    if (s.sentOff) {
-      const ban = s.yellow === 2 ? 1 : 2 + Math.floor(r() * 2);
-      p.suspended = ban;
-      news.push(`${p.name} was sent off against ${m.away.name} and is suspended for ${ban} ${ban === 1 ? 'match' : 'matches'}.`);
-    }
-  }
+  const l = game.league;
+  const fx = l.fixtures[l.round].find(f => f.h === 'user' || f.a === 'user');
+  l.results.push({ round: l.round, h: fx.h, a: fx.a, hs: sum.score[0], as: sum.score[1] });
+  const others = playOtherMatches(game, data, settings);
 
-  // A week passes: everyone recovers a little and injuries heal.
-  for (const p of game.players) {
-    p.condition = Math.min(100, p.condition + 30);
-    if (p.injury) {
-      p.injury.weeks--;
-      if (p.injury.weeks <= 0) p.injury = null;
-    }
-  }
-
-  // Too few fit players: the village sends someone.
-  while (game.players.filter(p => !p.injury && !p.suspended).length < 14) {
-    const pos = pick(r, POSITIONS.filter(x => x !== 'GK'));
-    const np = makePlayer(r, data, pos, `p${game.nextId++}`, -2);
-    game.players.push(np);
-    news.push(`The village sends ${np.name}, a ${ctx.raceName(np.race).toLowerCase()}, to fill the gap. He has never played football before.`);
-  }
-
-  const [hs, as] = sum.score;
-  const resultWord = hs > as ? 'won' : hs < as ? 'lost' : 'drew';
+  const myGoals = sum.score[us === 'home' ? 0 : 1], theirGoals = sum.score[us === 'home' ? 1 : 0];
+  const resultWord = myGoals > theirGoals ? 'won' : myGoals < theirGoals ? 'lost' : 'drew';
   const playerName = id => sum.players.find(x => x.id === id)?.name;
   game.lastReport = {
-    week: game.week,
+    week: game.week, round: l.round + 1, userSide: us,
     home: m.home.name, away: m.away.name, homeKit: m.home.kit, awayKit: m.away.kit,
     score: sum.score,
     potm: playerName(sum.potm),
     potmSide: sum.players.find(x => x.id === sum.potm)?.side,
-    mine: mine.filter(s => s.minutes > 0 || s.dead).map(s => ({ name: s.name, role: s.role, rating: s.rating, goals: s.goals, yellow: s.yellow, sentOff: s.sentOff, injury: s.injury, dead: s.dead })),
+    mine: sum.players.filter(s => s.side === us && (s.minutes > 0 || s.dead)).map(s => ({ name: s.name, role: s.role, rating: s.rating, goals: s.goals, yellow: s.yellow, sentOff: s.sentOff, injury: s.injury, dead: s.dead })),
     abandoned: sum.abandoned,
-    key: m.events.filter(e => ['goal', 'red', 'injury', 'death', 'abandoned'].includes(e.kind) || e.type === 'yellow').map(e => ({ min: e.min, text: e.text, kind: e.kind || e.type, team: e.team }))
+    key: m.events.filter(e => ['goal', 'red', 'injury', 'death', 'abandoned'].includes(e.kind) || e.type === 'yellow').map(e => ({ min: e.min, text: e.text, kind: e.kind || e.type, team: e.team })),
+    others: others.map(x => ({ h: club(game, x.h).name, a: club(game, x.a).name, hs: x.hs, as: x.as }))
   };
-  game.news.push({ week: game.week, text: `Friendly: ${m.home.name} ${hs} - ${as} ${m.away.name}. You ${resultWord}.${sum.abandoned ? ` The match was abandoned: ${sum.abandoned === 'home' ? m.home.name : m.away.name} had fewer than seven players left.` : ''}` });
+  game.news.push({ week: game.week, text: `Round ${l.round + 1}: ${m.home.name} ${sum.score[0]} - ${sum.score[1]} ${m.away.name}. You ${resultWord}.${sum.abandoned ? ` The match was abandoned: ${sum.abandoned === 'home' ? m.home.name : m.away.name} had fewer than seven players left.` : ''}` });
   for (const t of news) game.news.push({ week: game.week, text: t });
-  game.news = game.news.slice(-30);
-  game.week++;
   game.matchCount = (game.matchCount || 0) + 1;
-  game.opponent = null;
+  advanceRound(game);
+  game.news.push({ week: game.week, text: `You are ${ordinal(position(game, 'user'))} in the ${l.name}.` });
+  game.news = game.news.slice(-40);
   ctx.persist();
 }
 
@@ -459,6 +402,7 @@ export function screenReport() {
   const icon = k => ({ goal: 'G', red: 'R', yellow: 'Y', injury: '+', death: 'X', abandoned: '!' }[k] || '');
   return ctx.layout(`
     <h1>Match Report</h1>
+    <p class="muted small">${esc(game.league?.name || '')}, round ${rep.round || '-'}</p>
     <section class="panel versus">
       <div class="vs-team">${shirt(kitColor(rep.homeKit))}<strong>${esc(rep.home)}</strong></div>
       <div class="vs big">${rep.score[0]} - ${rep.score[1]}</div>
@@ -484,5 +428,9 @@ export function screenReport() {
       </table>
       <p class="small muted">G goal, Y yellow card, R red card, + injury, X dead.</p>
     </section>
-    <div class="row-buttons"><button class="btn primary" data-go="hub">Continue</button></div>`, 'hub');
+    ${rep.others?.length ? `<section class="panel">
+      <h2>Other results</h2>
+      ${rep.others.map(x => `<div class="res-row"><span class="rh">${esc(x.h)}</span><span class="rs">${x.hs} - ${x.as}</span><span class="ra">${esc(x.a)}</span></div>`).join('')}
+    </section>` : ''}
+    <div class="row-buttons"><button class="btn" data-go="league">League table</button><button class="btn primary" data-go="hub">Continue</button></div>`, 'hub');
 }
