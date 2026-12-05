@@ -3,8 +3,11 @@
 import { rng, overall, makeSquad, makePlayer, villageName, clubName, int, pick, POSITIONS } from './gen.js';
 import { createMatch, pickLineup, summary, FORMATIONS, MENTALITIES, AGGRESSIONS, TEMPOS } from './match.js';
 
-const LINE_MS = { slow: 1600, normal: 900, fast: 300 };
-const HIGHLIGHT_MS = { slow: 2800, normal: 2000, fast: 1000 };
+// Reading time per line: a base plus time per character, so long lines stay longer.
+const LINE_BASE = { slow: 3500, normal: 1800, fast: 900 };
+const LINE_PER_CHAR = { slow: 40, normal: 20, fast: 8 };
+const SUSPENSE_MS = { slow: 1500, normal: 1000, fast: 400 };
+const HIGHLIGHT_MS = { slow: 6000, normal: 4000, fast: 1800 };
 const KEY_STATS = { GK: ['GK', 'DIS'], DEF: ['DEF', 'STR'], MID: ['TEC', 'STA'], FWD: ['SHO', 'PAC'] };
 const HIGHLIGHT_TITLES = { goal: 'GOAL', red: 'RED CARD', injury: 'INJURY', death: 'DEATH ON THE PITCH', save: 'SAVE', abandoned: 'MATCH ABANDONED' };
 
@@ -137,6 +140,7 @@ export function screenMatch() {
         ${seg('mentality', MENTALITIES, t.mentality)}
         ${seg('aggression', AGGRESSIONS, t.aggression)}
         <div class="row-buttons">
+          <button class="btn small-btn" data-act="match-pause" id="pause-btn">Pause</button>
           <button class="btn small-btn" data-act="match-speed" id="speed-btn">Speed: ${ctx.settings.speed}</button>
           <button class="btn small-btn" data-act="match-skip">Skip to end</button>
         </div>
@@ -163,10 +167,23 @@ function showHighlight(e) {
   const box = document.getElementById('highlight');
   if (!box) return;
   const gore = ctx.settings.gore && (e.kind === 'injury' || e.kind === 'death');
-  box.innerHTML = `<div class="hl ${e.kind}" style="--kit:${e.team ? kitFor(e.team) : '#d9a441'}">
+  box.innerHTML = `<div class="hl ${e.kind}" data-act="match-continue" style="--kit:${e.team ? kitFor(e.team) : '#d9a441'}">
     ${gore ? '<div class="blood"></div>' : ''}
     <div class="hl-title">${HIGHLIGHT_TITLES[e.kind] || ''}</div>
-    <div class="hl-text">${ctx.esc(e.text)}</div></div>`;
+    <div class="hl-text">${ctx.esc(e.text)}</div>
+    <div class="hl-hint muted small">Tap to continue</div></div>`;
+  box.classList.add('show');
+}
+
+function showHalftime() {
+  const box = document.getElementById('highlight');
+  if (!box) return;
+  const m = live.match;
+  box.innerHTML = `<div class="hl break interactive">
+    <div class="hl-title">HALF-TIME</div>
+    <div class="hl-text">${ctx.esc(m.home.name)} ${m.home.score} - ${m.away.score} ${ctx.esc(m.away.name)}</div>
+    <p class="small muted">Change mentality or aggression below if you want, then send them back out.</p>
+    <button class="btn primary" data-act="match-continue">Start second half</button></div>`;
   box.classList.add('show');
 }
 
@@ -174,28 +191,62 @@ function hideHighlight() {
   document.getElementById('highlight')?.classList.remove('show');
 }
 
+function delayFor(e) {
+  const speed = ctx.settings.speed;
+  if (e.highlight) return HIGHLIGHT_MS[speed];
+  let ms = LINE_BASE[speed] + e.text.length * LINE_PER_CHAR[speed];
+  if (['chance', 'free_kick', 'penalty'].includes(e.type)) ms += SUSPENSE_MS[speed];
+  return ms;
+}
+
+function schedule(ms) {
+  clearTimeout(live.timer);
+  live.timer = setTimeout(step, ms);
+}
+
+function step() {
+  if (!live || live.applied) return;
+  live.timer = null;
+  if (live.paused || live.waiting) return;
+  if (!document.getElementById('feed')) return; // left the screen
+  if (!live.queue.length) {
+    if (live.match.done) { hideHighlight(); finishUi(); return; }
+    live.queue.push(...live.match.next());
+  }
+  const e = live.queue.shift();
+  if (!e) { schedule(50); return; }
+  hideHighlight();
+  showEvent(e);
+  if (e.type === 'halftime') {
+    live.waiting = true;
+    showHalftime();
+    return;
+  }
+  if (e.highlight) showHighlight(e);
+  schedule(delayFor(e));
+}
+
 function startLoop() {
-  if (!live || live.timer || live.applied) return;
-  const step = () => {
-    live.timer = null;
-    if (!document.getElementById('feed')) return; // left the screen
-    if (!live.queue.length) {
-      if (live.match.done) { finishUi(); return; }
-      live.queue.push(...live.match.next());
-    }
-    const e = live.queue.shift();
-    if (!e) { live.timer = setTimeout(step, 50); return; }
-    hideHighlight();
-    showEvent(e);
-    const speed = ctx.settings.speed;
-    if (e.highlight) {
-      showHighlight(e);
-      live.timer = setTimeout(step, HIGHLIGHT_MS[speed]);
-    } else {
-      live.timer = setTimeout(step, LINE_MS[speed]);
-    }
-  };
-  live.timer = setTimeout(step, 300);
+  if (!live || live.timer || live.applied || live.started) return;
+  live.started = true;
+  schedule(600);
+}
+
+// Tap on a highlight, or the half-time button.
+export function continueMatch() {
+  if (!live || live.applied) return;
+  live.waiting = false;
+  hideHighlight();
+  if (!live.paused) schedule(400);
+}
+
+export function togglePause() {
+  if (!live || live.applied) return;
+  live.paused = !live.paused;
+  const b = document.getElementById('pause-btn');
+  if (b) b.textContent = live.paused ? 'Resume' : 'Pause';
+  if (live.paused) { clearTimeout(live.timer); live.timer = null; }
+  else if (!live.waiting) schedule(300);
 }
 
 export function cycleSpeed() {

@@ -1,9 +1,9 @@
 import { STATS, STAT_NAMES, POSITIONS, POS_NAMES, rng, overall, makeSquad, villageName, clubName } from './gen.js';
 import { loadSettings, saveSettings, loadGame, saveGame, deleteGame, fmtDateTime, isValidSave } from './state.js';
 import { ghLoad, ghSave } from './github.js';
-import { initMatchday, DEFAULT_TACTICS, ensureOpponent, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, hasLive, finishInBackground } from './matchday.js';
+import { initMatchday, DEFAULT_TACTICS, ensureOpponent, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, hasLive, finishInBackground, continueMatch, togglePause } from './matchday.js';
 
-const VERSION = '0.2.1';
+const VERSION = '0.2.2';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -366,6 +366,8 @@ const actions = {
   kickoff() { kickoff(); },
   'match-speed'() { cycleSpeed(); },
   'match-skip'() { skipMatch(); },
+  'match-continue'() { continueMatch(); },
+  'match-pause'() { togglePause(); },
   reroll() {
     readDraft();
     const r = rng(Date.now() >>> 0);
