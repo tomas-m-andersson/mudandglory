@@ -1,10 +1,11 @@
 import { STATS, STAT_NAMES, POSITIONS, POS_NAMES, rng, overall, makeSquad, villageName, clubName } from './gen.js';
 import { loadSettings, saveSettings, loadGame, saveGame, deleteGame, fmtDateTime, isValidSave } from './state.js';
 import { ghLoad, ghSave } from './github.js';
+import { FOCUS, INTENSITY, DEFAULT_TRAINING, needFor, capFor } from './training.js';
 import { createLeague, startNewSeason, userFixture, table, ROUNDS, ordinal, hasPlayed, awayKit, club as getClub, fixtureDate, seasonStart, seasonEnd, addDays, weekday, dayLabel, MONTHS, WEEKDAYS } from './league.js';
-import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, togglePause } from './matchday.js';
+import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, togglePause } from './matchday.js';
 
-const VERSION = '0.3.2';
+const VERSION = '0.4.0';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -37,6 +38,7 @@ function migrate(g) {
   g.tactics = { ...DEFAULT_TACTICS, ...(g.tactics || {}) };
   g.matchCount = g.matchCount || 0;
   g.events = g.events || [];
+  g.training = { ...DEFAULT_TRAINING, ...(g.training || {}), individual: { ...(g.training?.individual || {}) } };
   if (g.league && !g.date) {
     g.date = g.seasonOver ? addDays(seasonEnd(g.season), 1) : g.league.round === 0 ? seasonStart(g.season) : addDays(fixtureDate(g.season, g.league.round - 1), 2);
   }
@@ -95,6 +97,7 @@ const ICONS = {
   squad: '<svg viewBox="0 0 16 16" class="ico"><rect x="2" y="2" width="4" height="2"/><rect x="10" y="2" width="4" height="2"/><rect x="1" y="4" width="14" height="3"/><rect x="4" y="7" width="8" height="8"/></svg>',
   settings: '<svg viewBox="0 0 16 16" class="ico"><rect x="7" y="1" width="2" height="3"/><rect x="7" y="12" width="2" height="3"/><rect x="1" y="7" width="3" height="2"/><rect x="12" y="7" width="3" height="2"/><rect x="4" y="4" width="8" height="8"/><rect x="7" y="7" width="2" height="2" class="cut"/></svg>',
   league: '<svg viewBox="0 0 16 16" class="ico"><rect x="3" y="2" width="10" height="6"/><rect x="1" y="3" width="2" height="3"/><rect x="13" y="3" width="2" height="3"/><rect x="5" y="8" width="6" height="2"/><rect x="7" y="10" width="2" height="2"/><rect x="4" y="12" width="8" height="3"/></svg>',
+  training: '<svg viewBox="0 0 16 16" class="ico"><rect x="1" y="5" width="3" height="6"/><rect x="12" y="5" width="3" height="6"/><rect x="0" y="6" width="1" height="4"/><rect x="15" y="6" width="1" height="4"/><rect x="4" y="7" width="8" height="2"/></svg>',
   calendar: '<svg viewBox="0 0 16 16" class="ico"><rect x="4" y="1" width="2" height="3"/><rect x="10" y="1" width="2" height="3"/><rect x="1" y="3" width="14" height="12"/><rect x="3" y="7" width="10" height="6" class="cut"/><rect x="4" y="8" width="2" height="2"/><rect x="7" y="8" width="2" height="2"/><rect x="10" y="8" width="2" height="2"/><rect x="4" y="11" width="2" height="1"/></svg>',
   menu: '<svg viewBox="0 0 16 16" class="ico"><rect x="3" y="1" width="9" height="14"/><rect x="5" y="3" width="5" height="10" class="cut"/><rect x="8" y="8" width="1" height="1"/></svg>'
 };
@@ -111,7 +114,7 @@ function layout(content, active) {
     </header>
     <main class="screen">${content}</main>
     <nav class="bottomnav">
-      ${[['hub', 'Hub'], ['squad', 'Squad'], ['league', 'League'], ['calendar', 'Calendar'], ['settings', 'Settings'], ['', 'Menu']].map(([p, l]) =>
+      ${[['hub', 'Hub'], ['squad', 'Squad'], ['training', 'Training'], ['league', 'League'], ['calendar', 'Calendar'], ['settings', 'Settings'], ['', 'Menu']].map(([p, l]) =>
         `<button data-go="${p}" class="${active === p ? 'active' : ''}">${ICONS[p || 'menu']}<span>${l}</span></button>`).join('')}
     </nav>`;
 }
@@ -193,6 +196,7 @@ async function createGame() {
     nextId: players.length + 1,
     players,
     tactics: { ...DEFAULT_TACTICS },
+    training: { ...DEFAULT_TRAINING, individual: {} },
     matchCount: 0,
     news: [
       { week: 1, text: `The board of ${draft.club.trim()} has handed you the keys to the Mud Field. They also handed you a shovel.` },
@@ -232,6 +236,7 @@ function nextMatchCard() {
   return `<h2>Next match</h2>
     <div class="next-match">${shirt(kitColor(userSide === 'home' ? awayKit(game.club.kit, opp.kit) : opp.kit))}<div><strong>${userSide === 'home' ? 'Home' : 'Away'} vs ${esc(opp.name)}</strong>
       <div class="muted small">${esc(game.league.name)}, round ${game.league.round + 1} of ${ROUNDS}.${hasPlayed(game) ? ` They are ${ordinal(table(game).findIndex(r => r.id === opp.id) + 1)}.` : ''}</div></div></div>
+    <p class="small muted">Training this week: <strong>${esc(game.training.focus)}, ${esc(game.training.intensity)}</strong>${game.trainedFor === trainingKey(game) ? ' (done)' : ''} · <a href="#/training">Change</a></p>
     <div class="row-buttons">${reportBtn}
       ${game.pendingMatch
         ? '<button class="btn primary" data-go="match">Resume match</button>'
@@ -303,6 +308,14 @@ function calendarItems() {
       };
       if (p.injury) back(p.injury.weeks, p.injury.name.toLowerCase());
       if (p.suspended) back(p.suspended, 'suspension');
+    }
+  }
+  if (!game.seasonOver) {
+    const md = fixtureDate(season, l.round);
+    const done = game.trainedFor === trainingKey(game);
+    const t = done ? game.lastTraining : game.training;
+    for (const d of [addDays(md, -4), addDays(md, -2)]) {
+      if (d >= game.date || done) add(d, { kind: 'event', cls: 'training', text: `Training: ${t.focus}, ${t.intensity}${done ? ' (done)' : ''}` });
     }
   }
   for (const e of game.events || []) add(e.date, { kind: 'event', cls: e.type || '', text: e.title });
@@ -487,6 +500,14 @@ function screenPlayer(id) {
             <dt>XP</dt><dd>${p.xp}</dd>
           </dl>
         </div>
+        <div class="panel form">
+          <h2>Training</h2>
+          <label>Individual focus
+            <select data-ind="${p.id}">${individualOptions(p)}</select>
+          </label>
+          ${STATS.filter(k => p.stats[k] < capFor(race, k)).map(k => progressRow(p, k)).join('')}
+          <p class="small muted">Progress towards the next +1 in each stat. Max for a ${esc(race.name.toLowerCase())}: ${STATS.map(k => `${k} ${capFor(race, k)}`).join(', ')}.</p>
+        </div>
         <div class="panel">
           <h2>Contract</h2>
           <dl class="facts">
@@ -496,6 +517,74 @@ function screenPlayer(id) {
         </div>
       </div>
     </section>`, 'squad');
+}
+
+// ---------- training ----------
+
+function individualOptions(p) {
+  const race = data.raceById[p.race];
+  const cur = game.training.individual[p.id] || '';
+  return `<option value="">None</option>` + STATS.map(k => {
+    const max = p.stats[k] >= capFor(race, k);
+    return `<option value="${k}" ${cur === k ? 'selected' : ''} ${max ? 'disabled' : ''}>${STAT_NAMES[k]} (${p.stats[k]}${max ? ', max' : ''})</option>`;
+  }).join('');
+}
+
+function progressRow(p, k) {
+  const need = needFor(p.stats[k]);
+  const have = Math.min(need, (p.train && p.train[k]) || 0);
+  return `<div class="stat"><span class="stat-key" title="${STAT_NAMES[k]}">${k}</span>
+    <span class="bar"><span class="fill train" style="width:${Math.round(100 * have / need)}%"></span></span>
+    <span class="stat-val small muted">${Math.floor(have)}/${need}</span></div>`;
+}
+
+function screenTraining() {
+  const t = game.training;
+  const done = !game.seasonOver && game.trainedFor === trainingKey(game);
+  const md = game.seasonOver ? null : fixtureDate(game.season, game.league.round);
+  const status = game.seasonOver
+    ? 'The season is over. Training starts again next season.'
+    : done
+      ? `This week's training is done. Changes you make now apply from next week.`
+      : `The squad trains this week before the match on ${dayLabel(md)}. Training happens when you press Prepare match.`;
+  const players = game.players.slice().sort((a, b) => POSITIONS.indexOf(a.pos) - POSITIONS.indexOf(b.pos) || overall(b) - overall(a));
+  return layout(`
+    <h1>Training</h1>
+    <p class="muted">${status}</p>
+    <div class="training-grid">
+      <div>
+        <section class="panel">
+          <h2>Team focus</h2>
+          <div class="choice-grid">${Object.entries(FOCUS).map(([k, f]) => `
+            <button class="choice ${t.focus === k ? 'on' : ''}" data-act="train-focus" data-v="${k}">
+              <strong>${k}</strong><span class="small muted">${esc(f.desc)}</span><span class="small stats-tag">${f.stats.join(' + ')}</span>
+            </button>`).join('')}</div>
+        </section>
+        <section class="panel">
+          <h2>Intensity</h2>
+          <div class="choice-grid three">${Object.entries(INTENSITY).map(([k, f]) => `
+            <button class="choice ${t.intensity === k ? 'on' : ''}" data-act="train-intensity" data-v="${k}">
+              <strong>${k}</strong><span class="small muted">${esc(f.desc)}</span>
+              <span class="small stats-tag">Condition ${f.condition > 0 ? '+' : ''}${f.condition} · Injury risk ${Math.round(f.injury * 1000) / 10}%</span>
+            </button>`).join('')}</div>
+          <p class="small muted">Young players learn faster than old ones, and happy players learn faster than grumpy ones. Injured players do not train.</p>
+        </section>
+        ${game.lastTraining ? trainingSummary(game.lastTraining).replace("This week's training", game.lastTraining.date ? `Last training (${dayLabel(game.lastTraining.date)})` : 'Last training') : ''}
+      </div>
+      <section class="panel form">
+        <h2>Individual focus</h2>
+        <p class="small muted">Each player can also work on one stat of his own, on top of the team focus.</p>
+        ${players.map(p => {
+          const own = t.individual[p.id];
+          return `<div class="ind-row">
+            <span class="role">${p.pos}</span>
+            <span class="pinfo"><a class="pname" href="#/player/${p.id}">${esc(p.name)}</a><span class="muted small">${raceName(p.race)} · Age ${p.age} · Morale ${p.morale ?? 60}%${p.injury ? ' · <span class="injured">Injured</span>' : ''}</span>
+              ${own ? progressRow(p, own) : ''}</span>
+            <select data-ind="${p.id}">${individualOptions(p)}</select>
+          </div>`;
+        }).join('')}
+      </section>
+    </div>`, 'training');
 }
 
 function screenSettings() {
@@ -553,6 +642,8 @@ function needToken() {
 
 const actions = {
   kickoff() { kickoff(); },
+  'train-focus'(btn) { game.training.focus = btn.dataset.v; persist(); render(); },
+  'train-intensity'(btn) { game.training.intensity = btn.dataset.v; persist(); render(); },
   'league-tab'(btn) { leagueTab = btn.dataset.tab; render(); },
   'cal-day'(btn) { calDay = btn.dataset.day; calMonth = calDay.slice(0, 7); render(); },
   'cal-month'(btn) {
@@ -647,7 +738,12 @@ document.addEventListener('click', e => {
 
 document.addEventListener('change', e => {
   const t = e.target;
-  if (t.dataset.tac) {
+  if (t.dataset.ind) {
+    if (t.value) game.training.individual[t.dataset.ind] = t.value;
+    else delete game.training.individual[t.dataset.ind];
+    persist();
+    render();
+  } else if (t.dataset.tac) {
     setTactic(t.dataset.tac, t.value);
     render();
   } else if (t.dataset.set) {
@@ -670,13 +766,13 @@ document.addEventListener('submit', e => {
 
 function render() {
   const [path, arg] = location.hash.replace(/^#\/?/, '').split('/');
-  const needsGame = ['hub', 'squad', 'player', 'prematch', 'match', 'report', 'league', 'calendar'].includes(path);
+  const needsGame = ['hub', 'squad', 'player', 'prematch', 'match', 'report', 'league', 'calendar', 'training'].includes(path);
   if (needsGame && !game) { go(''); return; }
   if (path !== 'match') leaveMatch();
   const screens = {
     '': screenTitle, new: screenNew, hub: screenHub, squad: screenSquad,
     player: () => screenPlayer(arg), settings: screenSettings,
-    prematch: screenPrematch, match: screenMatch, report: screenReport, league: screenLeague, calendar: screenCalendar
+    prematch: screenPrematch, match: screenMatch, report: screenReport, league: screenLeague, calendar: screenCalendar, training: screenTraining
   };
   $app.innerHTML = (screens[path] || screenTitle)();
   $app.className = path === '' ? 'is-title' : path === 'match' ? 'is-match' : $app.innerHTML.includes('class="bottomnav"') ? 'shell' : '';

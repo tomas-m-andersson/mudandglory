@@ -515,3 +515,36 @@ p { margin: 0 0 10px; }
   .chip.cev.season { border-left-color: var(--gold); color: var(--gold); }
   .day-detail { position: sticky; top: 96px; }
 }
+
+/* ---------- Training ---------- */
+.choice-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.choice-grid.three { grid-template-columns: 1fr; }
+.choice {
+  font: inherit; color: var(--ink); text-align: left; cursor: pointer;
+  display: flex; flex-direction: column; gap: 4px; padding: 10px 12px;
+  background: var(--bg); border: var(--px) solid var(--edge);
+}
+.choice:hover { border-color: var(--muted); }
+.choice.on { border-color: var(--gold); background: var(--panel2); }
+.choice.on strong { color: var(--gold); }
+.stats-tag { color: var(--gold); opacity: 0.85; }
+.ind-row { display: grid; grid-template-columns: 38px 1fr; gap: 6px 10px; align-items: center; padding: 10px 0; border-top: 2px dashed var(--edge); }
+.ind-row select { grid-column: 1 / -1; }
+.ind-row .pname { color: var(--ink); text-decoration: none; }
+.ind-row .pname:hover { color: var(--gold); }
+.ind-row .stat { margin: 6px 0 0; }
+.form .ind-row select { margin-top: 0; }
+.fill.train { background: var(--gold); }
+.gains { list-style: none; margin: 0; padding: 0; columns: 2; }
+.gains li { padding: 3px 0; break-inside: avoid; }
+.training-done { border-color: var(--grass); }
+.dot.training { background: #8fb4d8; }
+.chip.cev.training, .detail-item.cev.training, .up-ev.training { color: #8fb4d8; border-left-color: #8fb4d8; }
+@media (min-width: 1000px) {
+  .training-grid { display: grid; grid-template-columns: 3fr 2fr; gap: 0 20px; align-items: start; }
+  .choice-grid { grid-template-columns: repeat(4, 1fr); }
+  .choice-grid.three { grid-template-columns: repeat(3, 1fr); }
+  .ind-row { grid-template-columns: 38px 1fr 190px; }
+  .ind-row select { grid-column: auto; }
+}
+@media (max-width: 420px) { .bottomnav button span { font-size: 10px; } }

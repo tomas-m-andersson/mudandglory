@@ -170,7 +170,7 @@ export function position(game, id) {
 
 // Apply one club's match to its squad. Returns news lines (only used for the user's club).
 // states: that club's players from summary(); club: from club().
-export function applySquad(game, data, clubObj, states, oppName, r) {
+export function applySquad(game, data, clubObj, states, oppName, r, result) {
   const news = [];
   const players = clubObj.players;
   const byId = Object.fromEntries(players.map(p => [p.id, p]));
@@ -224,6 +224,15 @@ export function applySquad(game, data, clubObj, states, oppName, r) {
     }
   }
 
+  // Morale: results and playing time.
+  const played = new Set(states.filter(s => s.minutes > 0).map(s => s.id));
+  const swing = result === 'W' ? 5 : result === 'L' ? -5 : 0;
+  for (const p of players) {
+    if (dead.has(p.id)) continue;
+    const m = (p.morale ?? 60) + swing + (played.has(p.id) ? 2 : p.injury ? 0 : -2);
+    p.morale = Math.max(10, Math.min(100, m));
+  }
+
   const remaining = players.filter(p => !dead.has(p.id));
   players.length = 0;
   players.push(...remaining);
@@ -267,9 +276,10 @@ export function playOtherMatches(game, data, settings) {
     m.finish();
     const sum = summary(m);
     const r = rng(seed ^ 0x5bd1e995);
-    for (const [c, side, opp] of [[h, 'home', a.name], [a, 'away', h.name]]) {
+    const [hs, as] = sum.score;
+    for (const [c, side, opp, res] of [[h, 'home', a.name, hs > as ? 'W' : hs < as ? 'L' : 'D'], [a, 'away', h.name, as > hs ? 'W' : as < hs ? 'L' : 'D']]) {
       const states = sum.players.filter(s => s.side === side).map(s => ({ ...s, potm: s.id === sum.potm }));
-      applySquad(game, data, c, states, opp, r);
+      applySquad(game, data, c, states, opp, r, res);
     }
     const res = { round: l.round, h: fx.h, a: fx.a, hs: sum.score[0], as: sum.score[1] };
     l.results.push(res);

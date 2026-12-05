@@ -1,6 +1,7 @@
 // Match day: preparation, the live match and the report.
 
 import { rng, overall } from './gen.js';
+import { trainClub, trainAiClub, DEFAULT_TRAINING } from './training.js';
 import { createMatch, pickLineup, summary, FORMATIONS, MENTALITIES, AGGRESSIONS, TEMPOS } from './match.js';
 import { club, userFixture, applySquad, playOtherMatches, advanceRound, position, hasPlayed, awayKit, ROUNDS, ordinal, fixtureDate, dayLabel } from './league.js';
 
@@ -27,11 +28,40 @@ function select(name, options, value) {
     <select data-tac="${name}">${options.map(o => `<option ${o === value ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`;
 }
 
+// This week's training happens when the squad gets ready for the match.
+export function trainingKey(game) { return `${game.season}-${game.league.round}`; }
+export function runWeeklyTraining() {
+  const { game, data } = ctx;
+  if (game.seasonOver || game.trainedFor === trainingKey(game)) return null;
+  const plan = game.training || DEFAULT_TRAINING;
+  const rep = trainClub({ players: game.players }, data, plan, (game.seed + game.season * 7001 + game.league.round * 37) >>> 0);
+  game.trainedFor = trainingKey(game);
+  game.lastTraining = { ...rep, date: game.date, round: game.league.round };
+  const gains = rep.gains.map(g => `${g.name} +1 ${g.stat}`);
+  game.news.push({ week: game.week, text: `Training (${rep.focus}, ${rep.intensity}): ${gains.length ? gains.join(', ') + '.' : 'no stat went up yet, but the squad made progress.'}` });
+  for (const i of rep.injuries) game.news.push({ week: game.week, text: `${i.name} got hurt in training: ${i.injury.toLowerCase()}, out for ${i.weeks} ${i.weeks === 1 ? 'week' : 'weeks'}.` });
+  ctx.persist();
+  return rep;
+}
+
+export function trainingSummary(rep) {
+  const { esc } = ctx;
+  if (!rep) return '';
+  return `<section class="panel training-done">
+    <h2>This week's training</h2>
+    <p class="muted small">${esc(rep.focus)}, ${esc(rep.intensity)}</p>
+    ${rep.gains.length ? `<ul class="gains">${rep.gains.map(g => `<li><span class="kbadge goal">+1</span>${esc(g.name)} <span class="muted">${g.stat} ${g.value}</span></li>`).join('')}</ul>` : '<p class="muted">No stat went up this time, but everyone who trained moved closer to the next +1. You can see the progress on each player card.</p>'}
+    ${rep.injuries.map(i => `<p class="injured small">${esc(i.name)}: ${esc(i.injury.toLowerCase())}, ${i.weeks} ${i.weeks === 1 ? 'week' : 'weeks'}</p>`).join('')}
+  </section>`;
+}
+
 export function screenPrematch() {
   const { game, esc, shirt, kitColor, raceName } = ctx;
   if (game.pendingMatch) { setTimeout(() => ctx.go('match'), 0); return ''; }
   const info = userFixture(game);
   if (!info) { setTimeout(() => ctx.go('hub'), 0); return ''; }
+  runWeeklyTraining();
+  const thisWeek = game.lastTraining && game.trainedFor === trainingKey(game) ? game.lastTraining : null;
   const { opp, userSide, home } = info;
   const t = game.tactics;
   const lineup = pickLineup(game.players, t.formation);
@@ -44,6 +74,7 @@ export function screenPrematch() {
     <h1>Match Day</h1>
     ${versus(info)}
     <p class="muted small center">${dayLabel(fixtureDate(game.season, game.league.round))} · ${esc(game.league.name)}, round ${game.league.round + 1} of ${ROUNDS}. ${userSide === 'home' ? 'Home' : 'Away'} at the ${esc(home.arena.name)}.</p>
+    ${trainingSummary(thisWeek)}
     <div class="prematch-grid">
     <section class="panel form">
       <h2>Tactics</h2>
@@ -98,6 +129,7 @@ export function kickoff() {
   if (game.pendingMatch) { ctx.go('match'); return; }
   const info = userFixture(game);
   if (!info) return;
+  runWeeklyTraining();
   game.date = fixtureDate(game.season, game.league.round); // match day
   game.pendingMatch = {
     season: game.season,
@@ -423,8 +455,9 @@ function applyResult() {
   const r = rng((pm.seed ^ 0x2545f491) >>> 0);
   const withPotm = side => sum.players.filter(s => s.side === side).map(s => ({ ...s, potm: s.id === sum.potm }));
 
-  const news = applySquad(game, data, me, withPotm(us), opp.name, r);
-  applySquad(game, data, opp, withPotm(them), me.name, r);
+  const mg = sum.score[us === 'home' ? 0 : 1], tg = sum.score[us === 'home' ? 1 : 0];
+  const news = applySquad(game, data, me, withPotm(us), opp.name, r, mg > tg ? 'W' : mg < tg ? 'L' : 'D');
+  applySquad(game, data, opp, withPotm(them), me.name, r, tg > mg ? 'W' : tg < mg ? 'L' : 'D');
 
   const l = game.league;
   const fx = l.fixtures[l.round].find(f => f.h === 'user' || f.a === 'user');
@@ -448,6 +481,8 @@ function applyResult() {
   game.news.push({ week: game.week, text: `Round ${l.round + 1}: ${m.home.name} ${sum.score[0]} - ${sum.score[1]} ${m.away.name}. You ${resultWord}.${sum.abandoned ? ` The match was abandoned: ${sum.abandoned === 'home' ? m.home.name : m.away.name} had fewer than seven players left.` : ''}` });
   for (const t of news) game.news.push({ week: game.week, text: t });
   game.matchCount = (game.matchCount || 0) + 1;
+  // The computer clubs train for the coming week.
+  l.clubs.forEach((c, i) => trainAiClub(c, data, pm.seed + 977 * (i + 1)));
   advanceRound(game);
   game.news.push({ week: game.week, text: `You are ${ordinal(position(game, 'user'))} in the ${l.name}.` });
   game.news = game.news.slice(-40);

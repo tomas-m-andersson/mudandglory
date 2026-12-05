@@ -79,7 +79,8 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
   function eff(s, k, min) {
     const fatigue = (min / 90) * Math.max(0, 20 - s.p.stats.STA) / 5;
     const cond = (100 - (s.p.condition ?? 100)) / 20;
-    return s.p.stats[k] - fatigue - cond;
+    const morale = ((s.p.morale ?? 60) - 60) / 25; // happy players play a little better
+    return s.p.stats[k] - fatigue - cond + morale;
   }
 
   function weighted(list, k, min) {
