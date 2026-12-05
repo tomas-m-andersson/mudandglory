@@ -198,3 +198,102 @@ p { margin: 0 0 10px; }
 .toast.show { transform: translate(-50%, 0); opacity: 1; }
 .toast.good { border-color: var(--grass); }
 .toast.bad { border-color: var(--blood); }
+
+/* ---------- Match day ---------- */
+.mt { margin-top: 20px; }
+.grid2.tight { gap: 0 12px; }
+.injured { color: #e0675e; }
+.next-match { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+.sticky-cta { position: sticky; bottom: 80px; background: linear-gradient(transparent, var(--bg) 30%); padding-top: 16px; }
+
+.versus { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; text-align: center; }
+.vs-team { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.vs-team .shirt { width: 48px; height: 48px; }
+.vs { color: var(--muted); font-size: 20px; }
+.vs.big { color: var(--gold); font-size: 40px; text-shadow: var(--px) var(--px) 0 var(--blood); }
+
+.lrow { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 2px dashed var(--edge); }
+.lrow:last-child { border-bottom: none; }
+.role { width: 38px; color: var(--muted); font-size: 13px; flex: none; }
+.ovr.sm { width: 32px; height: 32px; font-size: 14px; }
+
+/* Live match */
+#app.is-match { height: 100vh; height: 100dvh; }
+.match-screen { display: flex; flex-direction: column; height: 100%; max-width: 760px; margin: 0 auto; }
+.scoreboard {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px;
+  padding: 12px; background: var(--panel); border-bottom: var(--px) solid var(--edge);
+}
+.sb-team { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; font-size: 14px; }
+.sb-mid { text-align: center; }
+.sb-score { font-size: 36px; color: var(--gold); line-height: 1; text-shadow: var(--px) var(--px) 0 var(--blood); }
+.sb-min { color: var(--muted); margin-top: 4px; }
+
+.feed { list-style: none; margin: 0; padding: 12px; flex: 1; overflow-y: auto; }
+.ev {
+  display: flex; gap: 10px; padding: 10px 12px; margin-bottom: 8px;
+  background: var(--panel); border-left: 6px solid var(--edge); animation: evin 0.25s ease-out;
+}
+.ev-min { color: var(--muted); width: 34px; flex: none; }
+.ev.goal { background: #3a2f14; color: var(--gold); }
+.ev.red, .ev.death { background: #3a1410; }
+.ev.injury { background: #2e1812; }
+.ev.break { background: var(--panel2); color: var(--gold); }
+@keyframes evin { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+.highlight { position: relative; height: 0; overflow: visible; z-index: 5; }
+.highlight .hl {
+  position: absolute; left: 12px; right: 12px; top: 12px;
+  background: #120e0a; border: var(--px) solid var(--kit); box-shadow: calc(var(--px) * 2) calc(var(--px) * 2) 0 #000;
+  padding: 26px 18px; text-align: center; overflow: hidden;
+  opacity: 0; transform: scale(0.9); transition: 0.2s; pointer-events: none;
+}
+.highlight.show .hl { opacity: 1; transform: none; }
+.hl-title { font-size: 34px; color: var(--gold); text-shadow: var(--px) var(--px) 0 var(--blood); margin-bottom: 10px; position: relative; letter-spacing: 2px; }
+.hl.red .hl-title, .hl.death .hl-title, .hl.injury .hl-title { color: #e0675e; text-shadow: var(--px) var(--px) 0 #000; }
+.hl-text { position: relative; }
+/* Pixel blood splatter drawn with box-shadows. */
+.blood {
+  position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; background: #8b1a12;
+  box-shadow:
+    -64px -24px 0 #8b1a12, -56px -24px 0 #8b1a12, -56px -16px 0 #a8261e, -48px -8px 0 #8b1a12,
+    -96px 16px 0 #6e130d, -88px 24px 0 #8b1a12, -40px 32px 0 #a8261e, -8px 40px 0 #8b1a12,
+    24px -40px 0 #a8261e, 32px -32px 0 #8b1a12, 40px -32px 0 #6e130d, 48px -24px 0 #8b1a12,
+    72px 8px 0 #a8261e, 80px 16px 0 #8b1a12, 88px 16px 0 #6e130d, 104px 32px 0 #8b1a12,
+    -128px -40px 0 #6e130d, 120px -48px 0 #8b1a12, 0 -8px 0 #a8261e, 8px 0 0 #8b1a12,
+    16px 24px 0 #6e130d, -24px 8px 0 #8b1a12, 56px 40px 0 #a8261e, -112px 40px 0 #8b1a12;
+  transform: scale(1.6);
+  opacity: 0.85;
+}
+
+.match-controls { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--panel); border-top: var(--px) solid var(--edge); }
+.match-controls .row-buttons { justify-content: space-between; margin-top: 8px; }
+.match-controls .small-btn { margin-bottom: 0; }
+.seg { display: flex; margin-bottom: 6px; }
+.seg button {
+  flex: 1; font: inherit; font-size: 13px; color: var(--muted); background: var(--bg);
+  border: 2px solid var(--edge); padding: 8px 4px; cursor: pointer;
+}
+.seg button + button { border-left: none; }
+.seg button.on { color: var(--ink); background: var(--blood); border-color: var(--blood-hi); }
+
+/* Report */
+.key { list-style: none; margin: 0; padding: 0; }
+.key li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 2px dashed var(--edge); }
+.key li:last-child { border-bottom: none; }
+.kbadge {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 4px;
+  font-size: 12px; background: var(--bg); border: 2px solid var(--edge); margin-right: 4px; flex: none;
+}
+.kbadge.goal { color: var(--gold); border-color: var(--gold); }
+.kbadge.yellow { color: #1c1610; background: #e0c040; border-color: #e0c040; }
+.kbadge.red { color: var(--ink); background: var(--blood); border-color: var(--blood-hi); }
+.kbadge.injury { color: #e0675e; border-color: var(--blood); }
+.kbadge.death { color: var(--ink); background: #000; border-color: var(--blood); }
+.ratings { width: 100%; border-collapse: collapse; }
+.ratings th { text-align: left; color: var(--muted); font-size: 13px; padding-bottom: 6px; }
+.ratings td { padding: 6px 4px 6px 0; border-top: 2px dashed var(--edge); }
+.ratings .rating { text-align: right; }
+.ratings th:last-child { text-align: right; }
+.rating.hi { color: #9fd36a; }
+.rating.lo { color: #e0675e; }

@@ -1,0 +1,336 @@
+// Match engine. A match is about 30 moments. Each moment is decided with d20 rolls.
+// The engine is stepped one moment at a time so tactics can change during the match.
+
+import { rng as makeRng, overall, clamp } from './gen.js';
+
+export const FORMATIONS = {
+  '4-4-2': { DEF: 4, MID: 4, FWD: 2 },
+  '4-3-3': { DEF: 4, MID: 3, FWD: 3 },
+  '5-3-2': { DEF: 5, MID: 3, FWD: 2 },
+  '3-5-2': { DEF: 3, MID: 5, FWD: 2 }
+};
+export const MENTALITIES = ['Defensive', 'Balanced', 'Attacking'];
+export const AGGRESSIONS = ['Clean', 'Hard', 'Dirty'];
+export const TEMPOS = ['Slow build-up', 'Mixed', 'Direct'];
+
+const MENT = {
+  Defensive: { att: -2, def: 2, poss: -0.04 },
+  Balanced: { att: 0, def: 0, poss: 0 },
+  Attacking: { att: 2, def: -2, poss: 0.04 }
+};
+const AGG = {
+  Clean: { tackle: -2, foul: -4, hurt: -4 },
+  Hard: { tackle: 1, foul: 0, hurt: 0 },
+  Dirty: { tackle: 3, foul: 4, hurt: 4 }
+};
+const TEMPO = {
+  'Slow build-up': { stat: 'TEC', att: -1 },
+  Mixed: { stat: 'TEC', att: 0 },
+  Direct: { stat: 'PAC', att: 1 }
+};
+
+// Best available XI for a formation, plus up to 5 on the bench.
+export function pickLineup(players, formation) {
+  const avail = players.filter(p => !p.injury && !p.dead);
+  const used = new Set();
+  const xi = [];
+  const need = { GK: 1, ...FORMATIONS[formation] };
+  const best = list => list.sort((a, b) => overall(b) - overall(a));
+  for (const pos of ['GK', 'DEF', 'MID', 'FWD']) {
+    const cands = best(avail.filter(p => p.pos === pos && !used.has(p.id)));
+    for (let i = 0; i < need[pos]; i++) {
+      const p = cands[i] || best(avail.filter(x => !used.has(x.id)))[0];
+      if (p) { used.add(p.id); xi.push({ id: p.id, role: pos }); }
+    }
+  }
+  const bench = best(avail.filter(p => !used.has(p.id))).slice(0, 5).map(p => p.id);
+  return { xi, bench };
+}
+
+export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
+  const r = makeRng(seed);
+  const d20 = () => 1 + Math.floor(r() * 20);
+  const pick = arr => arr[Math.floor(r() * arr.length)];
+  const events = [];
+  const st = {};
+  let half = 1;
+
+  const teams = { home, away };
+  for (const side of ['home', 'away']) {
+    const t = teams[side];
+    t.side = side;
+    t.score = 0;
+    t.subsLeft = 3;
+    t.byId = Object.fromEntries(t.players.map(p => [p.id, p]));
+    t.bench = [...t.lineup.bench];
+    t.on = t.lineup.xi.map(({ id, role }) => addState(t, t.byId[id], role));
+  }
+
+  function addState(t, p, role) {
+    const s = { p, team: t, role, yellow: 0, rating: 6, goals: 0, saves: 0, injury: null, sentOff: false, dead: false, out: false, lucky: false, trick: 0, minutes: 0, from: 0 };
+    st[p.id] = s;
+    return s;
+  }
+
+  const other = t => (t === home ? away : home);
+  const active = t => t.on.filter(s => !s.out);
+
+  // Stat after fatigue and condition.
+  function eff(s, k, min) {
+    const fatigue = (min / 90) * Math.max(0, 20 - s.p.stats.STA) / 5;
+    const cond = (100 - (s.p.condition ?? 100)) / 20;
+    return s.p.stats[k] - fatigue - cond;
+  }
+
+  function weighted(list, k, min) {
+    if (!list.length) return null;
+    const ws = list.map(s => Math.max(1, eff(s, k, min)));
+    let x = r() * ws.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < list.length; i++) { if ((x -= ws[i]) < 0) return list[i]; }
+    return list[list.length - 1];
+  }
+
+  function pickRole(t, roles, k, min) {
+    const list = active(t).filter(s => roles.includes(s.role));
+    return weighted(list.length ? list : active(t).filter(s => s.role !== 'GK'), k, min) || active(t)[0];
+  }
+
+  function keeper(t) {
+    return active(t).find(s => s.role === 'GK') || active(t).sort((a, b) => b.p.stats.GK - a.p.stats.GK)[0];
+  }
+
+  function say(min, key, vars, extra = {}) {
+    let k = key;
+    if (settings.gore && text[`${key}_gore`]) k = `${key}_gore`;
+    let line = pick(text[k]);
+    for (const [name, val] of Object.entries(vars)) line = line.split(`{${name}}`).join(val);
+    events.push({ min, text: line, type: key, score: [home.score, away.score], ...extra });
+  }
+
+  function roll(s, k, min) {
+    let raw = d20();
+    if (raw === 1 && s.p.traits.includes('lucky') && !s.lucky) {
+      s.lucky = true;
+      say(min, 'lucky', { a: s.p.name });
+      raw = d20();
+    }
+    return { raw, total: raw + eff(s, k, min) };
+  }
+
+  function takeOff(t, s, min) {
+    s.out = true;
+    s.minutes = min - s.from;
+    if (s.sentOff) return;
+    const cands = t.bench.map(id => t.byId[id]).filter(Boolean);
+    if (t.subsLeft > 0 && cands.length) {
+      cands.sort((a, b) => (b.pos === s.role) - (a.pos === s.role) || overall(b) - overall(a));
+      const inP = cands[0];
+      t.bench = t.bench.filter(id => id !== inP.id);
+      t.subsLeft--;
+      const ns = addState(t, inP, s.role);
+      ns.from = min;
+      t.on.push(ns);
+      say(min, 'sub', { team: t.name, a: inP.name, b: s.p.name }, { team: t.side });
+    } else {
+      say(min, 'no_sub', { team: t.name }, { team: t.side });
+    }
+  }
+
+  function card(s, min, straightRed) {
+    const t = s.team;
+    if (straightRed) {
+      s.rating -= 2; s.sentOff = true;
+      say(min, 'red', { d: s.p.name }, { team: t.side, highlight: true, kind: 'red' });
+      takeOff(t, s, min);
+    } else if (s.yellow === 1) {
+      s.yellow = 2; s.rating -= 1.5; s.sentOff = true;
+      say(min, 'second_yellow', { d: s.p.name }, { team: t.side, highlight: true, kind: 'red' });
+      takeOff(t, s, min);
+    } else {
+      s.yellow = 1; s.rating -= 0.5;
+      say(min, 'yellow', { d: s.p.name }, { team: t.side, kind: 'yellow' });
+    }
+  }
+
+  function injure(victim, by, margin, min) {
+    const v = victim, vars = { a: v.p.name, d: by.p.name };
+    if (v.p.traits.includes('stoneskin')) { say(min, 'stoneskin', vars, { team: v.team.side }); return; }
+    const sev = Math.floor(r() * 100) + margin * 2;
+    if (sev < 75) {
+      if (v.p.traits.includes('regeneration')) { say(min, 'regen', vars, { team: v.team.side }); return; }
+      v.injury = { level: 'light', name: pick(text.injuries.light), weeks: Math.floor(r() * 2) };
+      v.rating -= 0.3;
+      say(min, 'injury_light', vars, { team: v.team.side, kind: 'injury' });
+      return;
+    }
+    if (sev < 98) {
+      v.injury = { level: 'serious', name: pick(text.injuries.serious), weeks: 3 + Math.floor(r() * 6) };
+      say(min, 'injury_serious', vars, { team: v.team.side, highlight: true, kind: 'injury' });
+    } else if (settings.deaths && r() < 0.1) {
+      v.dead = true;
+      say(min, 'death', vars, { team: v.team.side, highlight: true, kind: 'death' });
+    } else {
+      v.injury = { level: 'permanent', name: pick(text.injuries.permanent), weeks: 4 + Math.floor(r() * 7) };
+      say(min, 'injury_permanent', vars, { team: v.team.side, highlight: true, kind: 'injury' });
+    }
+    takeOff(v.team, v, min);
+  }
+
+  // A tackle: may hurt the victim and may be a foul. Returns true if it was a foul.
+  function tackle(tackler, victim, min) {
+    const tt = tackler.team.tactics;
+    const brutal = tackler.p.traits.includes('brutal_tackle') ? 1.6 : 1;
+    const bru = eff(tackler, 'BRU', min);
+    const hurt = d20() + (bru / 2) * brutal + AGG[tt.aggression].hurt;
+    const resist = 19 + eff(victim, 'STR', min) / 3;
+    const foulRoll = d20() + eff(tackler, 'DIS', min) - AGG[tt.aggression].foul - (bru / 4) * (brutal > 1 ? 1.3 : 1);
+    const foul = foulRoll < 13;
+    if (hurt > resist) injure(victim, tackler, Math.round(hurt - resist), min);
+    if (foul) {
+      if (!victim.out) say(min, 'foul', { a: victim.p.name, d: tackler.p.name }, { team: tackler.team.side, kind: 'foul' });
+      tackler.rating -= 0.2;
+      const c = d20() + bru / 2 + (hurt > resist ? 4 : 0) + (tt.aggression === 'Dirty' ? 2 : 0);
+      if (c >= 27) card(tackler, min, true);
+      else if (c >= 16) card(tackler, min, false);
+    }
+    return foul;
+  }
+
+  function shoot(att, shooter, bonus, min, intro) {
+    const def = other(att);
+    const gk = keeper(def);
+    if (intro) say(min, intro, { a: shooter.p.name }, { team: att.side });
+    const sr = roll(shooter, 'SHO', min);
+    const gr = gk ? roll(gk, 'GK', min) : { total: 0 };
+    const total = sr.total + bonus + MENT[att.tactics.mentality].att;
+    const vars = { a: shooter.p.name, gk: gk ? gk.p.name : 'the empty goal' };
+    if (sr.raw === 20 || (sr.raw !== 1 && total > gr.total + 2)) {
+      att.score++;
+      shooter.goals++;
+      shooter.rating += 1.2;
+      if (gk) gk.rating -= 0.4;
+      say(min, sr.raw === 20 ? 'crit_goal' : 'goal', vars, { team: att.side, highlight: true, kind: 'goal' });
+    } else if (sr.raw === 1) {
+      shooter.rating -= 0.3;
+      say(min, 'fumble', vars, { team: att.side });
+    } else if (total >= gr.total - 3) {
+      if (gk) { gk.saves++; gk.rating += 0.4; }
+      say(min, 'save', vars, { team: def.side, kind: 'save', highlight: total >= gr.total });
+    } else {
+      shooter.rating -= 0.1;
+      say(min, 'miss', vars, { team: att.side });
+    }
+  }
+
+  function power(t, min) {
+    return active(t).reduce((sum, s) => {
+      const v = eff(s, 'TEC', min) + eff(s, 'STA', min);
+      return sum + (s.role === 'MID' ? v : v / 3);
+    }, 0);
+  }
+
+  function moment(min) {
+    const hp = power(home, min), ap = power(away, min);
+    const pHome = clamp(0.5 + ((hp - ap) / (hp + ap)) * 1.2 + 0.04 + MENT[home.tactics.mentality].poss - MENT[away.tactics.mentality].poss, 0.2, 0.8);
+    const att = r() < pHome ? home : away;
+    const def = other(att);
+    if (!active(def).length || !active(att).length) return;
+
+    if (r() < 0.16) {
+      say(min, 'quiet', { a: pick(active(att)).p.name });
+      return;
+    }
+
+    const tempo = TEMPO[att.tactics.tempo];
+    const a = pickRole(att, ['MID', 'FWD'], tempo.stat, min);
+    const d = pickRole(def, ['DEF', 'MID'], 'DEF', min);
+    let aTotal = roll(a, tempo.stat, min).total + MENT[att.tactics.mentality].att + tempo.att;
+    if (tempo.stat === 'PAC' && a.p.traits.includes('fleetfoot')) aTotal += 3;
+    let dTotal = roll(d, 'DEF', min).total + MENT[def.tactics.mentality].def + AGG[def.tactics.aggression].tackle;
+    if (d.p.traits.includes('stubborn')) dTotal += 2;
+    const isTackle = r() < 0.45 + AGG[def.tactics.aggression].tackle * 0.06;
+
+    if (dTotal >= aTotal) {
+      d.rating += 0.15; a.rating -= 0.1;
+      // Goblins try to fool the referee when they lose the ball.
+      if (a.p.traits.includes('dirty_trick') && a.trick !== half && r() < 0.5) {
+        a.trick = half;
+        if (d20() + 8 >= 15) {
+          say(min, 'trick_ok', { a: a.p.name }, { team: att.side });
+          if (r() < 0.35) shoot(att, pickRole(att, ['FWD'], 'SHO', min), 6, min, 'penalty');
+          else shoot(att, pickRole(att, ['FWD', 'MID'], 'SHO', min), 0, min, 'free_kick');
+        } else {
+          say(min, 'trick_fail', { a: a.p.name }, { team: att.side });
+          card(a, min, false);
+        }
+        return;
+      }
+      if (isTackle) {
+        if (!tackle(d, a, min) && !a.out) say(min, 'dispossessed', { a: a.p.name, d: d.p.name }, { team: def.side });
+      } else {
+        say(min, 'dispossessed', { a: a.p.name, d: d.p.name }, { team: def.side });
+      }
+      return;
+    }
+
+    a.rating += 0.15; d.rating -= 0.1;
+    // A late, desperate tackle after being beaten.
+    if (isTackle && r() < 0.35) {
+      const foul = tackle(d, a, min);
+      if (foul && r() < 0.5) {
+        shoot(att, pickRole(att, ['FWD', 'MID'], 'SHO', min), 0, min, 'free_kick');
+        return;
+      }
+      if (a.out) return;
+    }
+    const shooter = r() < 0.7 ? pickRole(att, ['FWD'], 'SHO', min) : pickRole(att, ['MID', 'FWD'], 'SHO', min);
+    say(min, 'chance', { a: shooter.p.name }, { team: att.side });
+    shoot(att, shooter, 0, min, null);
+  }
+
+  // Minutes for the moments, sorted, plus the half-time break.
+  const minutes = new Set();
+  while (minutes.size < 30) minutes.add(1 + Math.floor(r() * 90));
+  const plan = [...minutes].sort((a, b) => a - b);
+  let i = 0, started = false, halfDone = false, done = false;
+  const vars = () => ({ home: home.name, away: away.name, hs: home.score, as: away.score, crowd });
+
+  return {
+    home, away, events,
+    get done() { return done; },
+    // Run the next moment. Returns the new events.
+    next() {
+      if (done) return [];
+      const before = events.length;
+      if (!started) {
+        started = true;
+        say(0, 'kickoff', vars());
+      } else if (!halfDone && (i >= plan.length || plan[i] > 45)) {
+        halfDone = true; half = 2;
+        say(45, 'halftime', vars(), { kind: 'break' });
+      } else if (i < plan.length) {
+        moment(plan[i++]);
+      } else {
+        done = true;
+        for (const t of [home, away]) for (const s of t.on) if (!s.out) s.minutes = 90 - s.from;
+        say(90, 'fulltime', vars(), { kind: 'break' });
+      }
+      return events.slice(before);
+    },
+    finish() { while (!done) this.next(); },
+    setTactics(side, patch) { Object.assign(teams[side].tactics, patch); },
+    playerStates() { return Object.values(st); }
+  };
+}
+
+// Final ratings 1-10 with one decimal, and the player of the match.
+export function summary(match) {
+  const all = match.playerStates().map(s => ({
+    id: s.p.id, name: s.p.name, side: s.team.side, role: s.role,
+    rating: Math.round(clamp(s.rating, 1, 10) * 10) / 10,
+    goals: s.goals, saves: s.saves, yellow: s.yellow, sentOff: s.sentOff,
+    injury: s.injury, dead: s.dead, minutes: s.minutes
+  }));
+  const potm = all.slice().sort((a, b) => b.rating - a.rating || b.goals - a.goals)[0];
+  return { score: [match.home.score, match.away.score], players: all, potm: potm?.id };
+}

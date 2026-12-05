@@ -1,0 +1,352 @@
+// Match day: preparation, the live match and the report.
+
+import { rng, overall, makeSquad, makePlayer, villageName, clubName, int, pick, POSITIONS } from './gen.js';
+import { createMatch, pickLineup, summary, FORMATIONS, MENTALITIES, AGGRESSIONS, TEMPOS } from './match.js';
+
+const LINE_MS = { slow: 1600, normal: 900, fast: 300 };
+const HIGHLIGHT_MS = { slow: 2800, normal: 2000, fast: 1000 };
+const KEY_STATS = { GK: ['GK', 'DIS'], DEF: ['DEF', 'STR'], MID: ['TEC', 'STA'], FWD: ['SHO', 'PAC'] };
+const HIGHLIGHT_TITLES = { goal: 'GOAL', red: 'RED CARD', injury: 'INJURY', death: 'DEATH ON THE PITCH', save: 'SAVE' };
+
+let ctx;
+let live = null;
+
+export function initMatchday(c) { ctx = c; }
+
+export const DEFAULT_TACTICS = { formation: '4-4-2', mentality: 'Balanced', aggression: 'Hard', tempo: 'Mixed' };
+
+// ---------- opponent ----------
+
+export function ensureOpponent() {
+  const g = ctx.game;
+  if (g.opponent) return g.opponent;
+  const r = rng((g.seed + (g.matchCount || 0) * 7919 + 17) >>> 0);
+  const v = villageName(r);
+  let name = clubName(r, v);
+  if (name === g.club.name) name = `${v} Athletic`;
+  const players = makeSquad(r, ctx.data).map(p => ({ ...p, id: `o-${p.id}` }));
+  g.opponent = {
+    name,
+    kit: pick(r, ctx.KITS.filter(k => k.id !== g.club.kit)).id,
+    players,
+    tactics: {
+      formation: pick(r, Object.keys(FORMATIONS)),
+      mentality: pick(r, MENTALITIES),
+      aggression: pick(r, ['Clean', 'Hard', 'Hard', 'Dirty']),
+      tempo: pick(r, TEMPOS)
+    }
+  };
+  ctx.persist();
+  return g.opponent;
+}
+
+const avgRating = players => Math.round(players.reduce((s, p) => s + overall(p), 0) / players.length);
+
+// ---------- preparation ----------
+
+function select(name, options, value) {
+  return `<label>${name.replace(/^\w/, c => c.toUpperCase())}
+    <select data-tac="${name}">${options.map(o => `<option ${o === value ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`;
+}
+
+export function screenPrematch() {
+  const { game, esc, shirt, kitColor, raceName } = ctx;
+  const opp = ensureOpponent();
+  const t = game.tactics;
+  const lineup = pickLineup(game.players, t.formation);
+  const byId = Object.fromEntries(game.players.map(p => [p.id, p]));
+  const injured = game.players.filter(p => p.injury);
+  const row = (p, role) => `<div class="lrow"><span class="role">${role}</span><span class="ovr sm">${overall(p)}</span>
+    <span class="pinfo"><span class="pname">${esc(p.name)}</span><span class="muted small">${raceName(p.race)}${p.pos !== role ? ` · plays ${p.pos}` : ''} · Condition ${p.condition}%</span></span></div>`;
+  return ctx.layout(`
+    <h1>Match Day</h1>
+    <section class="panel versus">
+      <div class="vs-team">${shirt(kitColor(game.club.kit))}<strong>${esc(game.club.name)}</strong><span class="muted small">Rating ${avgRating(game.players)}</span></div>
+      <div class="vs">vs</div>
+      <div class="vs-team">${shirt(kitColor(opp.kit))}<strong>${esc(opp.name)}</strong><span class="muted small">Rating ${avgRating(opp.players)}</span></div>
+    </section>
+    <p class="muted small center">Friendly at the ${esc(game.club.arena.name)}. No points, but injuries are real.</p>
+    <section class="panel form">
+      <h2>Tactics</h2>
+      <div class="grid2 tight">
+        ${select('formation', Object.keys(FORMATIONS), t.formation)}
+        ${select('mentality', MENTALITIES, t.mentality)}
+        ${select('aggression', AGGRESSIONS, t.aggression)}
+        ${select('tempo', TEMPOS, t.tempo)}
+      </div>
+      <p class="small muted">Hard and Dirty win more tackles but bring cards and broken bones, for both sides. Your best players are picked automatically.</p>
+    </section>
+    <section class="panel">
+      <h2>Starting eleven</h2>
+      ${lineup.xi.map(({ id, role }) => row(byId[id], role)).join('')}
+      <h2 class="mt">Bench</h2>
+      ${lineup.bench.length ? lineup.bench.map(id => row(byId[id], byId[id].pos)).join('') : '<p class="muted">Nobody.</p>'}
+      ${injured.length ? `<h2 class="mt">Injured</h2>${injured.map(p => `<div class="lrow"><span class="role">${p.pos}</span><span class="pinfo"><span class="pname">${esc(p.name)}</span><span class="small injured">${esc(p.injury.name)}, ${p.injury.weeks} ${p.injury.weeks === 1 ? 'week' : 'weeks'}</span></span></div>`).join('')}` : ''}
+    </section>
+    <div class="row-buttons sticky-cta">
+      <button class="btn" data-go="hub">Back</button>
+      <button class="btn primary" data-act="kickoff">Kick off</button>
+    </div>`, 'hub');
+}
+
+export function setTactic(name, value) {
+  ctx.game.tactics[name] = value;
+  ctx.persist();
+  if (live && !live.match.done) live.match.setTactics('home', { [name]: value });
+}
+
+// ---------- live match ----------
+
+export function kickoff() {
+  const { game, data, settings } = ctx;
+  const opp = ensureOpponent();
+  const clone = ps => ps.map(p => ({ ...p, stats: { ...p.stats } }));
+  const homePlayers = clone(game.players);
+  const awayPlayers = clone(opp.players);
+  const seed = (game.seed + (game.matchCount || 0) * 104729 + 1) >>> 0;
+  const match = createMatch({
+    home: { name: game.club.name, kit: game.club.kit, players: homePlayers, tactics: { ...game.tactics }, lineup: pickLineup(homePlayers, game.tactics.formation) },
+    away: { name: opp.name, kit: opp.kit, players: awayPlayers, tactics: { ...opp.tactics }, lineup: pickLineup(awayPlayers, opp.tactics.formation) },
+    seed, settings, text: data.commentary, crowd: game.club.arena.capacity
+  });
+  live = { match, queue: [], shown: 0, timer: null, applied: false, skipping: false };
+  ctx.go('match');
+}
+
+export function hasLive() { return !!live && !live.applied; }
+
+export function screenMatch() {
+  if (!live) { setTimeout(() => ctx.go('hub'), 0); return ''; }
+  const { esc, shirt, kitColor } = ctx;
+  const m = live.match;
+  const t = ctx.game.tactics;
+  const seg = (name, list, value) => `<div class="seg" data-seg="${name}">${list.map(v => `<button class="${v === value ? 'on' : ''}" data-segval="${v}">${v === 'Slow build-up' ? 'Slow' : v}</button>`).join('')}</div>`;
+  setTimeout(startLoop, 0);
+  return `
+    <div class="match-screen">
+      <header class="scoreboard">
+        <div class="sb-team">${shirt(kitColor(m.home.kit))}<span>${esc(m.home.name)}</span></div>
+        <div class="sb-mid"><div class="sb-score" id="sb-score">${m.home.score} - ${m.away.score}</div><div class="sb-min" id="sb-min">0'</div></div>
+        <div class="sb-team">${shirt(kitColor(m.away.kit))}<span>${esc(m.away.name)}</span></div>
+      </header>
+      <div class="highlight" id="highlight"></div>
+      <ol class="feed" id="feed"></ol>
+      <footer class="match-controls" id="controls">
+        ${seg('mentality', MENTALITIES, t.mentality)}
+        ${seg('aggression', AGGRESSIONS, t.aggression)}
+        <div class="row-buttons">
+          <button class="btn small-btn" data-act="match-speed" id="speed-btn">Speed: ${ctx.settings.speed}</button>
+          <button class="btn small-btn" data-act="match-skip">Skip to end</button>
+        </div>
+      </footer>
+    </div>`;
+}
+
+function kitFor(side) { return ctx.kitColor(side === 'home' ? live.match.home.kit : live.match.away.kit); }
+
+function showEvent(e) {
+  const feed = document.getElementById('feed');
+  if (!feed) return;
+  const li = document.createElement('li');
+  li.className = `ev ${e.kind || ''}`;
+  if (e.team) li.style.borderLeftColor = kitFor(e.team);
+  live.shown++;
+  li.innerHTML = `<span class="ev-min">${e.min}'</span><span>${ctx.esc(e.text)}</span>`;
+  feed.prepend(li);
+  document.getElementById('sb-score').textContent = `${e.score[0]} - ${e.score[1]}`;
+  document.getElementById('sb-min').textContent = `${e.min}'`;
+}
+
+function showHighlight(e) {
+  const box = document.getElementById('highlight');
+  if (!box) return;
+  const gore = ctx.settings.gore && (e.kind === 'injury' || e.kind === 'death');
+  box.innerHTML = `<div class="hl ${e.kind}" style="--kit:${e.team ? kitFor(e.team) : '#d9a441'}">
+    ${gore ? '<div class="blood"></div>' : ''}
+    <div class="hl-title">${HIGHLIGHT_TITLES[e.kind] || ''}</div>
+    <div class="hl-text">${ctx.esc(e.text)}</div></div>`;
+  box.classList.add('show');
+}
+
+function hideHighlight() {
+  document.getElementById('highlight')?.classList.remove('show');
+}
+
+function startLoop() {
+  if (!live || live.timer || live.applied) return;
+  const step = () => {
+    live.timer = null;
+    if (!document.getElementById('feed')) return; // left the screen
+    if (!live.queue.length) {
+      if (live.match.done) { finishUi(); return; }
+      live.queue.push(...live.match.next());
+    }
+    const e = live.queue.shift();
+    if (!e) { live.timer = setTimeout(step, 50); return; }
+    hideHighlight();
+    showEvent(e);
+    const speed = ctx.settings.speed;
+    if (e.highlight) {
+      showHighlight(e);
+      live.timer = setTimeout(step, HIGHLIGHT_MS[speed]);
+    } else {
+      live.timer = setTimeout(step, LINE_MS[speed]);
+    }
+  };
+  live.timer = setTimeout(step, 300);
+}
+
+export function cycleSpeed() {
+  const order = ['slow', 'normal', 'fast'];
+  ctx.settings.speed = order[(order.indexOf(ctx.settings.speed) + 1) % 3];
+  ctx.saveSettings(ctx.settings);
+  const b = document.getElementById('speed-btn');
+  if (b) b.textContent = `Speed: ${ctx.settings.speed}`;
+}
+
+export function skipMatch() {
+  if (!live || live.applied) return;
+  clearTimeout(live.timer);
+  live.timer = null;
+  live.match.finish();
+  live.queue = [];
+  for (const e of live.match.events.slice(live.shown)) showEvent(e);
+  hideHighlight();
+  finishUi();
+}
+
+export function setSegment(name, value) {
+  setTactic(name, value);
+  document.querySelectorAll(`[data-seg="${name}"] button`).forEach(b => b.classList.toggle('on', b.dataset.segval === value));
+}
+
+function finishUi() {
+  applyResult();
+  const c = document.getElementById('controls');
+  if (c) c.innerHTML = '<div class="row-buttons"><button class="btn primary" data-go="report">Match report</button></div>';
+}
+
+// Called if the player leaves the match screen before it ends.
+export function finishInBackground() {
+  if (!live || live.applied) return;
+  clearTimeout(live.timer);
+  live.match.finish();
+  applyResult();
+}
+
+// ---------- result ----------
+
+function applyResult() {
+  if (live.applied) return;
+  live.applied = true;
+  const { game, data } = ctx;
+  const m = live.match;
+  const sum = summary(m);
+  const r = rng((game.seed + (game.matchCount || 0) * 31 + 5) >>> 0);
+  const news = [];
+  const byId = Object.fromEntries(game.players.map(p => [p.id, p]));
+  const mine = sum.players.filter(s => s.side === 'home');
+
+  for (const s of mine) {
+    const p = byId[s.id];
+    if (!p) continue;
+    if (s.dead) {
+      game.graveyard = game.graveyard || [];
+      game.graveyard.push({ name: p.name, race: p.race, season: game.season, week: game.week, opponent: m.away.name });
+      game.players = game.players.filter(x => x.id !== p.id);
+      news.push(`${p.name} died on the pitch against ${m.away.name}. The village will hold a wake. The ale is on the club.`);
+      continue;
+    }
+    p.condition = Math.max(30, p.condition - Math.round(12 + s.minutes / 3));
+    p.xp += 10 + s.goals * 10 + (sum.potm === s.id ? 15 : 0);
+    while (p.level < 5 && p.xp >= p.level * 80) {
+      p.level++;
+      for (const k of KEY_STATS[p.pos]) p.stats[k] = Math.min(20, p.stats[k] + 1);
+      news.push(`${p.name} has reached level ${p.level}.`);
+    }
+    if (s.injury && !(s.injury.level === 'light' && s.injury.weeks === 0)) {
+      p.injury = { name: s.injury.name, level: s.injury.level, weeks: s.injury.weeks + 1 };
+      if (s.injury.level === 'permanent') {
+        const k = pick(r, ['PAC', 'STR', 'TEC']);
+        p.stats[k] = Math.max(1, p.stats[k] - 2);
+        news.push(`${p.name} suffered a ${s.injury.name.toLowerCase()} injury. He will never be quite the same (-2 ${k}).`);
+      } else if (s.injury.level === 'serious') {
+        news.push(`${p.name} is out for ${s.injury.weeks} weeks with a ${s.injury.name.toLowerCase()}.`);
+      }
+    }
+    if (s.sentOff) news.push(`${p.name} was sent off against ${m.away.name}.`);
+  }
+
+  // A week passes: everyone recovers a little and injuries heal.
+  for (const p of game.players) {
+    p.condition = Math.min(100, p.condition + 30);
+    if (p.injury) {
+      p.injury.weeks--;
+      if (p.injury.weeks <= 0) p.injury = null;
+    }
+  }
+
+  // Too few fit players: the village sends someone.
+  while (game.players.filter(p => !p.injury).length < 14) {
+    const pos = pick(r, POSITIONS.filter(x => x !== 'GK'));
+    const np = makePlayer(r, data, pos, `p${game.nextId++}`, -2);
+    game.players.push(np);
+    news.push(`The village sends ${np.name}, a ${ctx.raceName(np.race).toLowerCase()}, to fill the gap. He has never played football before.`);
+  }
+
+  const [hs, as] = sum.score;
+  const resultWord = hs > as ? 'won' : hs < as ? 'lost' : 'drew';
+  const playerName = id => sum.players.find(x => x.id === id)?.name;
+  game.lastReport = {
+    week: game.week,
+    home: m.home.name, away: m.away.name, homeKit: m.home.kit, awayKit: m.away.kit,
+    score: sum.score,
+    potm: playerName(sum.potm),
+    potmSide: sum.players.find(x => x.id === sum.potm)?.side,
+    mine: mine.filter(s => s.minutes > 0 || s.dead).map(s => ({ name: s.name, role: s.role, rating: s.rating, goals: s.goals, yellow: s.yellow, sentOff: s.sentOff, injury: s.injury, dead: s.dead })),
+    key: m.events.filter(e => ['goal', 'red', 'injury', 'death'].includes(e.kind) || e.type === 'yellow').map(e => ({ min: e.min, text: e.text, kind: e.kind || e.type, team: e.team }))
+  };
+  game.news.push({ week: game.week, text: `Friendly: ${m.home.name} ${hs} - ${as} ${m.away.name}. You ${resultWord}.` });
+  for (const t of news) game.news.push({ week: game.week, text: t });
+  game.news = game.news.slice(-30);
+  game.week++;
+  game.matchCount = (game.matchCount || 0) + 1;
+  game.opponent = null;
+  ctx.persist();
+}
+
+// ---------- report ----------
+
+export function screenReport() {
+  const { game, esc, shirt, kitColor } = ctx;
+  const rep = game.lastReport;
+  if (!rep) return ctx.layout('<p>No match played yet.</p>', 'hub');
+  const icon = k => ({ goal: 'G', red: 'R', yellow: 'Y', injury: '+', death: 'X' }[k] || '');
+  return ctx.layout(`
+    <h1>Match Report</h1>
+    <section class="panel versus">
+      <div class="vs-team">${shirt(kitColor(rep.homeKit))}<strong>${esc(rep.home)}</strong></div>
+      <div class="vs big">${rep.score[0]} - ${rep.score[1]}</div>
+      <div class="vs-team">${shirt(kitColor(rep.awayKit))}<strong>${esc(rep.away)}</strong></div>
+    </section>
+    <section class="panel">
+      <h2>Player of the Match</h2>
+      <p>${esc(rep.potm)} <span class="muted small">(${rep.potmSide === 'home' ? esc(rep.home) : esc(rep.away)})</span></p>
+    </section>
+    <section class="panel">
+      <h2>Key moments</h2>
+      ${rep.key.length ? `<ul class="key">${rep.key.map(e => `<li><span class="kbadge ${e.kind}">${icon(e.kind)}</span><span class="ev-min">${e.min}'</span><span>${esc(e.text)}</span></li>`).join('')}</ul>` : '<p class="muted">A dull affair. Nothing worth singing about.</p>'}
+    </section>
+    <section class="panel">
+      <h2>Your players</h2>
+      <table class="ratings">
+        <thead><tr><th>Pos</th><th>Name</th><th></th><th>Rating</th></tr></thead>
+        <tbody>${rep.mine.sort((a, b) => b.rating - a.rating).map(s => `<tr>
+          <td class="muted">${s.role}</td><td>${esc(s.name)}</td>
+          <td class="small">${s.goals ? `<span class="kbadge goal">G${s.goals > 1 ? s.goals : ''}</span>` : ''}${s.yellow && !s.sentOff ? '<span class="kbadge yellow">Y</span>' : ''}${s.sentOff ? '<span class="kbadge red">R</span>' : ''}${s.dead ? '<span class="kbadge death">X</span>' : s.injury ? '<span class="kbadge injury">+</span>' : ''}</td>
+          <td class="rating ${s.rating >= 7 ? 'hi' : s.rating < 5.5 ? 'lo' : ''}">${s.rating.toFixed(1)}</td></tr>`).join('')}</tbody>
+      </table>
+      <p class="small muted">G goal, Y yellow card, R red card, + injury, X dead.</p>
+    </section>
+    <div class="row-buttons"><button class="btn primary" data-go="hub">Continue</button></div>`, 'hub');
+}

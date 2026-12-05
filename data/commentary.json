@@ -1,0 +1,146 @@
+{
+  "kickoff": [
+    "{home} kick off against {away}. {crowd} spectators have turned up, plus a goat.",
+    "The referee blows his whistle and {home} get us under way against {away}.",
+    "{home} against {away}. The pitch is more puddle than grass today. Here we go."
+  ],
+  "halftime": [
+    "Half-time. {home} {hs} - {as} {away}. The players head for the ale tent.",
+    "The whistle goes for half-time: {home} {hs} - {as} {away}."
+  ],
+  "fulltime": [
+    "Full-time! {home} {hs} - {as} {away}.",
+    "That's it. The final whistle: {home} {hs} - {as} {away}."
+  ],
+  "quiet": [
+    "The ball spends a while stuck in the mud. Nobody seems to mind.",
+    "{a} tries a step-over and nearly loses a boot.",
+    "A pig wanders onto the pitch and is escorted off by {a}.",
+    "{a} hoofs it into the crowd. Someone throws it back with a cabbage.",
+    "A long spell of aimless passing. Somewhere a crow is laughing.",
+    "{a} stops to argue with a spectator about his mother.",
+    "Both sides take a breather. {a} uses it to pick his nose."
+  ],
+  "dispossessed": [
+    "{d} steps in and takes the ball off {a}.",
+    "{a} runs straight into {d}. It is like running into a wall.",
+    "{d} reads it well and cuts out the pass meant for {a}.",
+    "{a} tries to dribble past {d} and fails miserably."
+  ],
+  "chance": [
+    "{a} breaks through and has a sight of goal...",
+    "The ball falls to {a} on the edge of the box...",
+    "{a} is through on goal...",
+    "A good move ends with the ball at the feet of {a}..."
+  ],
+  "goal": [
+    "GOAL! {a} smashes it past {gk}!",
+    "GOAL! {a} rolls it in. {gk} dives the wrong way, then apologises to nobody.",
+    "GOAL! A scrappy one from {a}, but they all count.",
+    "GOAL! {a} heads it in off his forehead, his shoulder and finally the post."
+  ],
+  "crit_goal": [
+    "A NATURAL TWENTY! {a} hits it from thirty yards and the net nearly tears!",
+    "NATURAL TWENTY! {a} bends it into the top corner. Even {gk} applauds."
+  ],
+  "save": [
+    "{gk} gets a hand to it! Great save.",
+    "{a} shoots, {gk} stops it with his face. Still counts as a save.",
+    "Saved! {gk} smothers the shot from {a}."
+  ],
+  "miss": [
+    "{a} blazes it over. The ball lands in a duck pond.",
+    "Wide from {a}.",
+    "{a} scuffs it and it rolls harmlessly to {gk}."
+  ],
+  "fumble": [
+    "A NATURAL ONE! {a} swings, misses the ball completely and lands on his back.",
+    "NATURAL ONE. {a} kicks the turf instead of the ball. A clump of mud flies further than the ball."
+  ],
+  "lucky": [
+    "{a} gets lucky. The ball bounces back off a mole hill and he gets another go."
+  ],
+  "foul": [
+    "Free kick. {d} clatters into {a}.",
+    "{d} hauls down {a}. The referee blows for a foul.",
+    "{d} trips {a}. Free kick."
+  ],
+  "free_kick": [
+    "{a} steps up to take the free kick...",
+    "Free kick in a dangerous spot. {a} will take it..."
+  ],
+  "penalty": [
+    "PENALTY! {a} places the ball on the spot...",
+    "The referee points to the spot! {a} takes it..."
+  ],
+  "yellow": [
+    "Yellow card for {d}.",
+    "{d} goes into the book.",
+    "The referee shows {d} a yellow card. {d} shows the referee something else."
+  ],
+  "second_yellow": [
+    "Second yellow for {d}. Off he goes.",
+    "That's a second yellow, and {d} is sent off."
+  ],
+  "red": [
+    "RED CARD! {d} is sent off and leaves spitting at the referee.",
+    "STRAIGHT RED! {d} has to go. He kicks the corner flag on his way out."
+  ],
+  "injury_light": [
+    "{a} takes a knock but plays on.",
+    "{a} hobbles for a while, then shakes it off."
+  ],
+  "injury_light_gore": [
+    "{a} gets up with blood pouring from his nose. He spits and plays on.",
+    "{d} rakes his studs down the shin of {a}. Blood, but {a} plays on."
+  ],
+  "injury_serious": [
+    "{a} is down and not moving much. That looks bad.",
+    "{d} goes right through {a}. He is carried off."
+  ],
+  "injury_serious_gore": [
+    "A sickening crunch as {d} goes through {a}. Blood on the grass, and {a} is carried off.",
+    "{d} smashes into {a}. You can hear the bone go from the stands. Blood everywhere."
+  ],
+  "injury_permanent": [
+    "{a} is stretchered off. The physio shakes his head.",
+    "{a} will never be quite the same after that challenge from {d}."
+  ],
+  "injury_permanent_gore": [
+    "{d} goes in studs-first. {a} will never be the same again. Neither will the grass.",
+    "Something comes off {a} that should not come off. The crowd goes quiet. {d} grins."
+  ],
+  "death": [
+    "Silence. {a} does not get up. The crowd removes their hats. {d} shrugs.",
+    "{a} lies still in the mud. The priest is called from the ale tent. It is too late."
+  ],
+  "death_gore": [
+    "{d} hits {a} with everything he has. {a} does not get up, and he never will. The mud turns red.",
+    "A horrible crack. {a} lies dead in a pool of blood. {d} wipes his boots and waits for the restart."
+  ],
+  "regen": [
+    "{a} is injured, then simply... isn't. Troll flesh knits back together while the crowd watches."
+  ],
+  "stoneskin": [
+    "{d} slams into {a} and bounces off. {a} is made of stone. {d} checks his teeth."
+  ],
+  "trick_ok": [
+    "{a} falls over clutching his face. Nobody touched him. The referee buys it!",
+    "{a} throws himself to the ground screaming. The referee falls for it!"
+  ],
+  "trick_fail": [
+    "{a} dives theatrically. The referee is not fooled and books him.",
+    "{a} goes down like he's been shot. The referee shows him a yellow card instead."
+  ],
+  "sub": [
+    "Substitution for {team}: {a} comes on for {b}."
+  ],
+  "no_sub": [
+    "{team} have no substitutes left. They play on with a man short."
+  ],
+  "injuries": {
+    "light": ["Bloody nose", "Bruised ribs", "Twisted ankle", "Split lip", "Dead leg"],
+    "serious": ["Broken leg", "Cracked skull", "Dislocated shoulder", "Broken jaw", "Torn hamstring", "Broken ribs"],
+    "permanent": ["Lost an eye", "Crushed knee", "Shattered hip", "Lost three fingers", "Ruined ankle"]
+  }
+}

@@ -1,8 +1,9 @@
 import { STATS, STAT_NAMES, POSITIONS, POS_NAMES, rng, overall, makeSquad, villageName, clubName } from './gen.js';
 import { loadSettings, saveSettings, loadGame, saveGame, deleteGame, fmtDateTime, isValidSave } from './state.js';
 import { ghLoad, ghSave } from './github.js';
+import { initMatchday, DEFAULT_TACTICS, ensureOpponent, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, hasLive, finishInBackground } from './matchday.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -25,11 +26,20 @@ const raceName = id => data.raceById[id]?.name || id;
 const go = path => { location.hash = '#/' + path; };
 const persist = () => { if (game) saveGame(game); };
 
+// Older saves get any fields added in later versions.
+function migrate(g) {
+  if (!g) return g;
+  g.tactics = { ...DEFAULT_TACTICS, ...(g.tactics || {}) };
+  g.matchCount = g.matchCount || 0;
+  return g;
+}
+game = migrate(game);
+
 async function loadData() {
-  const [races, traits, names] = await Promise.all(
-    ['races', 'traits', 'names'].map(n => fetch(`data/${n}.json`).then(r => r.json()))
+  const [races, traits, names, commentary] = await Promise.all(
+    ['races', 'traits', 'names', 'commentary'].map(n => fetch(`data/${n}.json`).then(r => r.json()))
   );
-  Object.assign(data, { races, traits, names, raceById: Object.fromEntries(races.map(r => [r.id, r])) });
+  Object.assign(data, { races, traits, names, commentary, raceById: Object.fromEntries(races.map(r => [r.id, r])) });
 }
 
 function toast(msg, kind = '') {
@@ -165,6 +175,8 @@ async function createGame() {
     gold: 2000,
     nextId: players.length + 1,
     players,
+    tactics: { ...DEFAULT_TACTICS },
+    matchCount: 0,
     news: [
       { week: 1, text: `The board of ${draft.club.trim()} has handed you the keys to the Mud Field. They also handed you a shovel.` },
       { week: 1, text: `Welcome, ${draft.manager.trim()}. Your predecessor was trampled by a cow during training. The cow has not been punished.` },
@@ -193,7 +205,12 @@ function screenHub() {
   return layout(`
     <section class="panel">
       <h2>Next match</h2>
-      <p class="muted">No fixtures yet. The Village League schedule is still being argued over in the tavern.</p>
+      <div class="next-match">${shirt(kitColor(ensureOpponent().kit))}<div><strong>Friendly vs ${esc(ensureOpponent().name)}</strong>
+        <div class="muted small">The league starts soon. Until then, friendlies keep the squad sharp. And bleeding.</div></div></div>
+      <div class="row-buttons">
+        ${game.lastReport ? '<button class="btn small-btn" data-go="report">Last match report</button>' : ''}
+        <button class="btn primary" data-go="prematch">Prepare match</button>
+      </div>
     </section>
     <section class="grid2">
       <div class="panel">
@@ -218,7 +235,7 @@ function screenHub() {
     </section>
     <section class="panel">
       <h2>News</h2>
-      <ul class="news">${game.news.slice().reverse().map(n => `<li><span class="muted small">Week ${n.week}</span> ${esc(n.text)}</li>`).join('')}</ul>
+      <ul class="news">${game.news.slice(-12).reverse().map(n => `<li><span class="muted small">Week ${n.week}</span> ${esc(n.text)}</li>`).join('')}</ul>
     </section>`, 'hub');
 }
 
@@ -234,7 +251,8 @@ function screenSquad() {
           <button class="prow panel" data-go="player/${p.id}">
             <span class="ovr ${ovrClass(overall(p))}">${overall(p)}</span>
             <span class="pinfo"><span class="pname">${esc(p.name)}</span>
-              <span class="muted small">${raceName(p.race)} · ${p.pos} · Age ${p.age}</span></span>
+              <span class="muted small">${raceName(p.race)} · ${p.pos} · Age ${p.age}</span>
+              ${p.injury ? `<span class="small injured">${esc(p.injury.name)}, ${p.injury.weeks} ${p.injury.weeks === 1 ? 'week' : 'weeks'}</span>` : ''}</span>
             <span class="cond" title="Condition"><span style="width:${p.condition}%"></span></span>
           </button>`).join('')}
       </div>`;
@@ -276,7 +294,7 @@ function screenPlayer(id) {
           <dl class="facts">
             <dt>Condition</dt><dd>${p.condition}%</dd>
             <dt>Morale</dt><dd>${p.morale}%</dd>
-            <dt>Injury</dt><dd>${p.injury ? esc(p.injury.name) : 'None'}</dd>
+            <dt>Injury</dt><dd>${p.injury ? `<span class="injured">${esc(p.injury.name)}, ${p.injury.weeks} ${p.injury.weeks === 1 ? 'week' : 'weeks'}</span>` : 'None'}</dd>
             <dt>XP</dt><dd>${p.xp}</dd>
           </dl>
         </div>
@@ -343,6 +361,9 @@ function needToken() {
 }
 
 const actions = {
+  kickoff() { kickoff(); },
+  'match-speed'() { cycleSpeed(); },
+  'match-skip'() { skipMatch(); },
   reroll() {
     readDraft();
     const r = rng(Date.now() >>> 0);
@@ -365,7 +386,7 @@ const actions = {
       if (!g) { toast('No save file found on GitHub yet.', 'bad'); }
       else if (!isValidSave(g)) { toast('The file on GitHub is not a valid save.', 'bad'); }
       else if (!game || await confirmBox('Load from GitHub?', `This replaces the save in this browser with ${g.club.name}, season ${g.season}, week ${g.week}.`, 'Load')) {
-        game = g; saveGame(game); toast('Loaded from GitHub.', 'good'); go('hub');
+        game = migrate(g); saveGame(game); toast('Loaded from GitHub.', 'good'); go('hub');
       }
     } catch (e) { toast(e.message, 'bad'); }
     btn.disabled = false;
@@ -393,7 +414,7 @@ async function importFile(input) {
     const g = JSON.parse(await file.text());
     if (!isValidSave(g)) throw new Error();
     if (!game || await confirmBox('Import save?', `This replaces the save in this browser with ${g.club.name}, season ${g.season}, week ${g.week}.`, 'Import')) {
-      game = g; saveGame(game); toast('Save imported.', 'good'); go('hub');
+      game = migrate(g); saveGame(game); toast('Save imported.', 'good'); go('hub');
     }
   } catch { toast('That file is not a valid save.', 'bad'); }
   input.value = '';
@@ -402,13 +423,18 @@ async function importFile(input) {
 document.addEventListener('click', e => {
   const goEl = e.target.closest('[data-go]');
   if (goEl) { if (location.hash.startsWith('#/new')) readDraft(); go(goEl.dataset.go); return; }
+  const seg = e.target.closest('[data-segval]');
+  if (seg) { setSegment(seg.closest('[data-seg]').dataset.seg, seg.dataset.segval); return; }
   const act = e.target.closest('[data-act]');
   if (act && actions[act.dataset.act]) actions[act.dataset.act](act);
 });
 
 document.addEventListener('change', e => {
   const t = e.target;
-  if (t.dataset.set) {
+  if (t.dataset.tac) {
+    setTactic(t.dataset.tac, t.value);
+    render();
+  } else if (t.dataset.set) {
     settings[t.dataset.set] = t.type === 'checkbox' ? t.checked : t.value;
     saveSettings(settings);
   } else if (t.dataset.gh) {
@@ -428,18 +454,26 @@ document.addEventListener('submit', e => {
 
 function render() {
   const [path, arg] = location.hash.replace(/^#\/?/, '').split('/');
-  const needsGame = ['hub', 'squad', 'player'].includes(path);
+  const needsGame = ['hub', 'squad', 'player', 'prematch', 'match', 'report'].includes(path);
   if (needsGame && !game) { go(''); return; }
+  if (path !== 'match' && hasLive()) finishInBackground();
   const screens = {
     '': screenTitle, new: screenNew, hub: screenHub, squad: screenSquad,
-    player: () => screenPlayer(arg), settings: screenSettings
+    player: () => screenPlayer(arg), settings: screenSettings,
+    prematch: screenPrematch, match: screenMatch, report: screenReport
   };
   $app.innerHTML = (screens[path] || screenTitle)();
-  $app.className = path === '' ? 'is-title' : '';
+  $app.className = path === '' ? 'is-title' : path === 'match' ? 'is-match' : '';
   window.scrollTo(0, 0);
 }
 
 window.addEventListener('hashchange', render);
+
+initMatchday({
+  get game() { return game; },
+  get settings() { return settings; },
+  data, KITS, esc, shirt, kitColor, raceName, go, persist, layout, saveSettings
+});
 
 loadData().then(render).catch(() => {
   $app.innerHTML = '<div class="narrow panel"><h1>Something broke</h1><p>The game data could not be loaded. Try reloading the page.</p></div>';
