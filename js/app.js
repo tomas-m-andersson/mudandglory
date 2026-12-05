@@ -1,9 +1,9 @@
 import { STATS, STAT_NAMES, POSITIONS, POS_NAMES, rng, overall, makeSquad, villageName, clubName } from './gen.js';
 import { loadSettings, saveSettings, loadGame, saveGame, deleteGame, fmtDateTime, isValidSave } from './state.js';
 import { ghLoad, ghSave } from './github.js';
-import { initMatchday, DEFAULT_TACTICS, ensureOpponent, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, hasLive, finishInBackground, continueMatch, togglePause } from './matchday.js';
+import { initMatchday, DEFAULT_TACTICS, ensureOpponent, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, togglePause } from './matchday.js';
 
-const VERSION = '0.2.4';
+const VERSION = '0.2.5';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -110,7 +110,7 @@ function screenTitle() {
         <div class="logo-sub">A fantasy football manager</div>
       </div>
       <div class="menu">
-        ${game ? `<button class="btn primary" data-go="hub">Continue</button>
+        ${game ? `<button class="btn primary" data-go="${game.pendingMatch ? 'match' : 'hub'}">${game.pendingMatch ? 'Resume match' : 'Continue'}</button>
           <div class="muted small center">${esc(game.club.name)} · Season ${game.season}, Week ${game.week}<br>Saved ${fmtDateTime(game.savedAt)}</div>` : ''}
         <button class="btn ${game ? '' : 'primary'}" data-go="new">New Game</button>
         <button class="btn" data-act="gh-load">Load from GitHub</button>
@@ -184,6 +184,7 @@ async function createGame() {
     ]
   };
   draft = null;
+  resetLive();
   persist();
   go('hub');
 }
@@ -209,7 +210,9 @@ function screenHub() {
         <div class="muted small">The league starts soon. Until then, friendlies keep the squad sharp. And bleeding.</div></div></div>
       <div class="row-buttons">
         ${game.lastReport ? '<button class="btn small-btn" data-go="report">Last match report</button>' : ''}
-        <button class="btn primary" data-go="prematch">Prepare match</button>
+        ${game.pendingMatch
+          ? '<button class="btn primary" data-go="match">Resume match</button>'
+          : '<button class="btn primary" data-go="prematch">Prepare match</button>'}
       </div>
     </section>
     <section class="grid2">
@@ -390,7 +393,7 @@ const actions = {
       if (!g) { toast('No save file found on GitHub yet.', 'bad'); }
       else if (!isValidSave(g)) { toast('The file on GitHub is not a valid save.', 'bad'); }
       else if (!game || await confirmBox('Load from GitHub?', `This replaces the save in this browser with ${g.club.name}, season ${g.season}, week ${g.week}.`, 'Load')) {
-        game = migrate(g); saveGame(game); toast('Loaded from GitHub.', 'good'); go('hub');
+        resetLive(); game = migrate(g); saveGame(game); toast('Loaded from GitHub.', 'good'); go('hub');
       }
     } catch (e) { toast(e.message, 'bad'); }
     btn.disabled = false;
@@ -406,7 +409,7 @@ const actions = {
   },
   async delete() {
     if (await confirmBox('Delete save?', 'This removes the game from this browser. It cannot be undone. A save on GitHub is not affected.', 'Delete', true)) {
-      deleteGame(); game = null; toast('Save deleted.'); go('');
+      resetLive(); deleteGame(); game = null; toast('Save deleted.'); go('');
     }
   }
 };
@@ -418,7 +421,7 @@ async function importFile(input) {
     const g = JSON.parse(await file.text());
     if (!isValidSave(g)) throw new Error();
     if (!game || await confirmBox('Import save?', `This replaces the save in this browser with ${g.club.name}, season ${g.season}, week ${g.week}.`, 'Import')) {
-      game = migrate(g); saveGame(game); toast('Save imported.', 'good'); go('hub');
+      resetLive(); game = migrate(g); saveGame(game); toast('Save imported.', 'good'); go('hub');
     }
   } catch { toast('That file is not a valid save.', 'bad'); }
   input.value = '';
@@ -460,7 +463,7 @@ function render() {
   const [path, arg] = location.hash.replace(/^#\/?/, '').split('/');
   const needsGame = ['hub', 'squad', 'player', 'prematch', 'match', 'report'].includes(path);
   if (needsGame && !game) { go(''); return; }
-  if (path !== 'match' && hasLive()) finishInBackground();
+  if (path !== 'match') leaveMatch();
   const screens = {
     '': screenTitle, new: screenNew, hub: screenHub, squad: screenSquad,
     player: () => screenPlayer(arg), settings: screenSettings,

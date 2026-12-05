@@ -54,6 +54,7 @@ function select(name, options, value) {
 
 export function screenPrematch() {
   const { game, esc, shirt, kitColor, raceName } = ctx;
+  if (game.pendingMatch) { setTimeout(() => ctx.go('match'), 0); return ''; }
   const opp = ensureOpponent();
   const t = game.tactics;
   const lineup = pickLineup(game.players, t.formation);
@@ -97,34 +98,68 @@ export function screenPrematch() {
 export function setTactic(name, value) {
   ctx.game.tactics[name] = value;
   ctx.persist();
-  if (live && !live.match.done) live.match.setTactics('home', { [name]: value });
+  if (live && !live.match.done && !live.applied) {
+    live.match.setTactics('home', { [name]: value });
+    // Remember when the change was made, so a resumed match plays out the same way.
+    ctx.game.pendingMatch.changes.push({ step: live.steps, patch: { [name]: value } });
+    ctx.persist();
+  }
 }
 
 // ---------- live match ----------
 
 export function kickoff() {
-  const { game, data, settings } = ctx;
-  const opp = ensureOpponent();
-  const clone = ps => ps.map(p => ({ ...p, stats: { ...p.stats } }));
-  const homePlayers = clone(game.players);
-  const awayPlayers = clone(opp.players);
-  const seed = (game.seed + (game.matchCount || 0) * 104729 + 1) >>> 0;
-  const match = createMatch({
-    home: { name: game.club.name, kit: game.club.kit, players: homePlayers, tactics: { ...game.tactics }, lineup: pickLineup(homePlayers, game.tactics.formation) },
-    away: { name: opp.name, kit: opp.kit, players: awayPlayers, tactics: { ...opp.tactics }, lineup: pickLineup(awayPlayers, opp.tactics.formation) },
-    seed, settings, text: data.commentary, crowd: game.club.arena.capacity
-  });
-  live = { match, queue: [], shown: 0, timer: null, applied: false, skipping: false };
+  const { game, settings } = ctx;
+  if (game.pendingMatch) { ctx.go('match'); return; }
+  ensureOpponent();
+  game.pendingMatch = {
+    seed: (game.seed + (game.matchCount || 0) * 104729 + 1) >>> 0,
+    tactics: { ...game.tactics },
+    settings: { gore: settings.gore, deaths: settings.deaths },
+    steps: 0,
+    shown: 0,
+    changes: []
+  };
+  ctx.persist();
+  live = null;
   ctx.go('match');
 }
 
-export function hasLive() { return !!live && !live.applied; }
+// Build the match from the saved state and replay every step taken so far.
+// The same seed and the same tactics changes at the same steps give exactly the same match.
+function buildLive() {
+  const { game, data } = ctx;
+  const pm = game.pendingMatch;
+  const opp = game.opponent;
+  const clone = ps => ps.map(p => ({ ...p, stats: { ...p.stats } }));
+  const homePlayers = clone(game.players);
+  const awayPlayers = clone(opp.players);
+  const match = createMatch({
+    home: { name: game.club.name, kit: game.club.kit, players: homePlayers, tactics: { ...pm.tactics }, lineup: pickLineup(homePlayers, pm.tactics.formation) },
+    away: { name: opp.name, kit: opp.kit, players: awayPlayers, tactics: { ...opp.tactics }, lineup: pickLineup(awayPlayers, opp.tactics.formation) },
+    seed: pm.seed, settings: pm.settings, text: data.commentary, crowd: game.club.arena.capacity
+  });
+  const applyChanges = step => pm.changes.filter(c => c.step === step).forEach(c => match.setTactics('home', c.patch));
+  for (let i = 0; i < pm.steps; i++) { applyChanges(i); match.next(); }
+  applyChanges(pm.steps);
+  live = {
+    match, steps: pm.steps, shown: 0, restoreTo: pm.shown,
+    queue: match.events.slice(pm.shown), timer: null, applied: false,
+    paused: false, waiting: false
+  };
+}
+
+export function hasPending() { return !!ctx.game?.pendingMatch; }
+
+// A different save was loaded: forget the match in memory.
+export function resetLive() { if (live) clearTimeout(live.timer); live = null; }
 
 export function screenMatch() {
+  if (!live && ctx.game.pendingMatch) buildLive();
   if (!live) { setTimeout(() => ctx.go('hub'), 0); return ''; }
   const { esc, shirt, kitColor } = ctx;
   const m = live.match;
-  const t = ctx.game.tactics;
+  const t = { ...ctx.game.pendingMatch?.tactics, ...m.home.tactics };
   const seg = (name, list, value) => `<div class="seg" data-seg="${name}">${list.map(v => `<button class="${v === value ? 'on' : ''}" data-segval="${v}">${v === 'Slow build-up' ? 'Slow' : v}</button>`).join('')}</div>`;
   setTimeout(startLoop, 0);
   return `
@@ -140,7 +175,7 @@ export function screenMatch() {
         ${seg('mentality', MENTALITIES, t.mentality)}
         ${seg('aggression', AGGRESSIONS, t.aggression)}
         <div class="row-buttons">
-          <button class="btn small-btn" data-act="match-pause" id="pause-btn">Pause</button>
+          <button class="btn small-btn" data-act="match-pause" id="pause-btn">${live.paused ? 'Resume' : 'Pause'}</button>
           <button class="btn small-btn" data-act="match-speed" id="speed-btn">Speed: ${ctx.settings.speed}</button>
           <button class="btn small-btn" data-act="match-skip">Skip to end</button>
         </div>
@@ -164,16 +199,23 @@ function teamChip(side) {
 }
 
 function showEvent(e) {
+  if (!renderEvent(e)) return;
+  live.shown++;
+  const pm = ctx.game.pendingMatch;
+  if (pm) { pm.steps = live.steps; pm.shown = live.shown; ctx.persist(); }
+}
+
+function renderEvent(e) {
   const feed = document.getElementById('feed');
-  if (!feed) return;
+  if (!feed) return false;
   const li = document.createElement('li');
   li.className = `ev ${e.kind || ''} ${e.team || 'neutral'}`;
   if (e.team) li.style.setProperty('--kit', kitFor(e.team));
-  live.shown++;
   li.innerHTML = `<span class="ev-min">${e.min}'</span><span class="ev-body">${e.team ? teamChip(e.team) : ''}<span>${ctx.esc(e.text)}</span></span>`;
   feed.prepend(li);
   document.getElementById('sb-score').textContent = `${e.score[0]} - ${e.score[1]}`;
   document.getElementById('sb-min').textContent = `${e.min}'`;
+  return true;
 }
 
 function showHighlight(e) {
@@ -226,6 +268,7 @@ function step() {
   if (!live.queue.length) {
     if (live.match.done) { hideHighlight(); finishUi(); return; }
     live.queue.push(...live.match.next());
+    live.steps++;
   }
   const e = live.queue.shift();
   if (!e) { schedule(50); return; }
@@ -240,10 +283,19 @@ function step() {
   schedule(delayFor(e));
 }
 
+// Draw what has already happened (when coming back to the match), then carry on.
 function startLoop() {
-  if (!live || live.timer || live.applied || live.started) return;
-  live.started = true;
-  schedule(600);
+  if (!live || live.applied) return;
+  const shown = live.restoreTo ?? live.shown;
+  live.restoreTo = null;
+  const seen = live.match.events.slice(0, shown);
+  for (const e of seen) renderEvent(e);
+  live.shown = shown;
+  if (seen.length && seen[seen.length - 1].type === 'halftime' && !live.queue.length) {
+    live.waiting = true;
+  }
+  if (live.waiting) { showHalftime(); return; }
+  if (!live.paused) schedule(seen.length ? 1200 : 600);
 }
 
 // Tap on a highlight, or the half-time button.
@@ -277,7 +329,8 @@ export function skipMatch() {
   live.timer = null;
   live.match.finish();
   live.queue = [];
-  for (const e of live.match.events.slice(live.shown)) showEvent(e);
+  for (const e of live.match.events.slice(live.shown)) renderEvent(e);
+  live.shown = live.match.events.length;
   hideHighlight();
   finishUi();
 }
@@ -293,7 +346,11 @@ function finishUi() {
   if (c) c.innerHTML = '<div class="row-buttons"><button class="btn primary" data-go="report">Match report</button></div>';
 }
 
-// Called if the player leaves the match screen before it ends.
+// Leaving the match screen: stop the clock. The match waits for you.
+export function leaveMatch() {
+  if (live) { clearTimeout(live.timer); live.timer = null; }
+}
+
 export function finishInBackground() {
   if (!live || live.applied) return;
   clearTimeout(live.timer);
@@ -306,6 +363,7 @@ export function finishInBackground() {
 function applyResult() {
   if (live.applied) return;
   live.applied = true;
+  delete ctx.game.pendingMatch;
   const { game, data } = ctx;
   const m = live.match;
   const sum = summary(m);
