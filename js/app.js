@@ -1,10 +1,10 @@
 import { STATS, STAT_NAMES, POSITIONS, POS_NAMES, rng, overall, makeSquad, villageName, clubName } from './gen.js';
 import { loadSettings, saveSettings, loadGame, saveGame, deleteGame, fmtDateTime, isValidSave } from './state.js';
 import { ghLoad, ghSave } from './github.js';
-import { createLeague, startNewSeason, userFixture, table, ROUNDS, ordinal, hasPlayed, awayKit, club as getClub } from './league.js';
+import { createLeague, startNewSeason, userFixture, table, ROUNDS, ordinal, hasPlayed, awayKit, club as getClub, fixtureDate, seasonStart, seasonEnd, addDays, weekday, dayLabel, MONTHS, WEEKDAYS } from './league.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, togglePause } from './matchday.js';
 
-const VERSION = '0.3.1';
+const VERSION = '0.3.2';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -25,13 +25,21 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const kitColor = id => (KITS.find(k => k.id === id) || KITS[0]).color;
 const raceName = id => data.raceById[id]?.name || id;
 const go = path => { location.hash = '#/' + path; };
-const persist = () => { if (game) saveGame(game); };
+const persist = () => {
+  if (!game) return;
+  for (const n of game.news) if (!n.date && game.date) n.date = game.date;
+  saveGame(game);
+};
 
 // Older saves get any fields added in later versions.
 function migrate(g) {
   if (!g) return g;
   g.tactics = { ...DEFAULT_TACTICS, ...(g.tactics || {}) };
   g.matchCount = g.matchCount || 0;
+  g.events = g.events || [];
+  if (g.league && !g.date) {
+    g.date = g.seasonOver ? addDays(seasonEnd(g.season), 1) : g.league.round === 0 ? seasonStart(g.season) : addDays(fixtureDate(g.season, g.league.round - 1), 2);
+  }
   if (!g.league) {
     // Saves from before the league: drop any friendly in progress and start the league.
     delete g.opponent;
@@ -98,7 +106,7 @@ function layout(content, active) {
   return `
     <header class="topbar">
       <div class="club">${shirt(kitColor(c.kit))}<div><div class="club-name">${esc(c.name)}</div>
-      <div class="muted small">Season ${game.season} · Week ${game.week}</div></div></div>
+      <div class="muted small">Season ${game.season} · ${dayLabel(game.date)}</div></div></div>
       <div class="gold"><span class="coin"></span>${game.gold.toLocaleString('en-US')}</div>
     </header>
     <main class="screen">${content}</main>
@@ -120,7 +128,7 @@ function screenTitle() {
       </div>
       <div class="menu">
         ${game ? `<button class="btn primary" data-go="${game.pendingMatch ? 'match' : 'hub'}">${game.pendingMatch ? 'Resume match' : 'Continue'}</button>
-          <div class="muted small center">${esc(game.club.name)} · Season ${game.season}, Week ${game.week}<br>Saved ${fmtDateTime(game.savedAt)}</div>` : ''}
+          <div class="muted small center">${esc(game.club.name)} · Season ${game.season}, ${game.date}<br>Saved ${fmtDateTime(game.savedAt)}</div>` : ''}
         <button class="btn ${game ? '' : 'primary'}" data-go="new">New Game</button>
         <button class="btn" data-act="gh-load">Load from GitHub</button>
         <button class="btn" data-go="settings">Settings</button>
@@ -268,63 +276,105 @@ function screenLeague() {
 }
 
 // ---------- calendar ----------
+// Everything that happens on a given day. Matches and season dates come from the league;
+// game.events holds things booked by the player (fan events, sponsor meetings and so on, later).
 
-function calendarWeeks() {
-  const l = game.league;
-  const weeks = [];
+function calendarItems() {
+  const l = game.league, season = game.season;
+  const items = {};
+  const add = (d, it) => (items[d] = items[d] || []).push(it);
   for (let i = 0; i < ROUNDS; i++) {
     const fx = l.fixtures[i].find(f => f.h === 'user' || f.a === 'user');
     const side = fx.h === 'user' ? 'home' : 'away';
     const opp = getClub(game, side === 'home' ? fx.a : fx.h);
     const res = l.results.find(x => x.round === i && x.h === fx.h && x.a === fx.a);
-    weeks.push({ week: i + 1, side, opp, res, events: [] });
+    add(fixtureDate(season, i), { kind: 'match', round: i, side, opp, res, next: !game.seasonOver && i === l.round });
   }
-  const end = { week: ROUNDS + 1, end: true, events: [] };
-  weeks.push(end);
-  weeks[0].events.push({ text: `Season ${game.season} kicks off` });
-  weeks[ROUNDS / 2].events.push({ text: 'Second half of the season: return fixtures begin' });
-  end.events.push({ text: 'Season ends. Final table and champions.' });
+  add(fixtureDate(season, 0), { kind: 'event', text: `Season ${season} kicks off` });
+  add(fixtureDate(season, ROUNDS / 2), { kind: 'event', text: 'Return fixtures begin' });
+  const end = seasonEnd(season);
+  add(end, { kind: 'event', cls: 'season', text: 'Season ends. Final table and champions.' });
   if (!game.seasonOver) {
     for (const p of game.players) {
       const back = (n, what) => {
-        const w = game.week + n;
-        if (w <= ROUNDS) weeks[w - 1].events.push({ text: `${p.name} back from ${what}`, kind: 'back' });
-        else end.events.push({ text: `${p.name} misses the rest of the season (${what})`, kind: 'out' });
+        const r = l.round + n;
+        if (r < ROUNDS) add(addDays(fixtureDate(season, r), -5), { kind: 'event', cls: 'back', text: `${p.name} back from ${what}` });
+        else add(end, { kind: 'event', cls: 'out', text: `${p.name} misses the rest of the season (${what})` });
       };
       if (p.injury) back(p.injury.weeks, p.injury.name.toLowerCase());
       if (p.suspended) back(p.suspended, 'suspension');
     }
   }
-  return weeks;
+  for (const e of game.events || []) add(e.date, { kind: 'event', cls: e.type || '', text: e.title });
+  return items;
 }
 
-function weekCard(w, compact = false) {
-  const current = !game.seasonOver && w.week === game.week;
-  const past = game.seasonOver ? !w.end : w.week < game.week;
-  let match = '';
-  if (w.opp) {
-    let result = '';
-    if (w.res) {
-      const [mine, theirs] = w.side === 'home' ? [w.res.hs, w.res.as] : [w.res.as, w.res.hs];
-      const wdl = mine > theirs ? 'W' : mine < theirs ? 'L' : 'D';
-      result = `<span class="wdl ${wdl}">${wdl}</span><span class="cal-score">${mine} - ${theirs}</span>`;
-    }
-    const kit = w.side === 'home' ? awayKit(game.club.kit, w.opp.kit) : w.opp.kit;
-    match = `<div class="cal-match">${shirt(kitColor(kit))}<div class="cal-opp"><span class="muted small">${w.side === 'home' ? 'Home vs' : 'Away at'}</span><span>${esc(w.opp.name)}</span></div>${result}</div>`;
+function matchLine(it, short = false) {
+  let result = '';
+  if (it.res) {
+    const [mine, theirs] = it.side === 'home' ? [it.res.hs, it.res.as] : [it.res.as, it.res.hs];
+    const wdl = mine > theirs ? 'W' : mine < theirs ? 'L' : 'D';
+    result = `<span class="wdl ${wdl}">${wdl}</span><span class="cal-score">${mine} - ${theirs}</span>`;
   }
-  const events = w.events.map(e => `<li class="${e.kind || ''}">${esc(e.text)}</li>`).join('');
-  return `<div class="cal-week ${current ? 'current' : ''} ${past ? 'past' : ''} ${w.end ? 'end' : ''}">
-    <div class="cal-head"><span>${w.end ? 'End of season' : `Week ${w.week}`}</span>${current ? '<span class="cal-now">This week</span>' : ''}${!w.end && !compact ? `<span class="muted small">Round ${w.week}</span>` : ''}</div>
-    ${match}
-    ${events ? `<ul class="cal-events">${events}</ul>` : ''}
-  </div>`;
+  const kit = it.side === 'home' ? awayKit(game.club.kit, it.opp.kit) : it.opp.kit;
+  return `<span class="cal-match">${shirt(kitColor(kit))}<span class="cal-opp"><span class="muted small">${it.side === 'home' ? 'Home vs' : 'Away at'}${short ? '' : ` · Round ${it.round + 1}`}</span><span>${esc(it.opp.name)}</span></span>${result}</span>`;
 }
+
+let calMonth = null; // 'YYYY-MM' shown in the calendar
+let calDay = null;   // selected day
 
 function screenCalendar() {
+  const items = calendarItems();
+  const today = game.date;
+  calMonth = calMonth || today.slice(0, 7);
+  calDay = calDay || today;
+  const [y, m] = calMonth.split('-').map(Number);
+  const first = `${calMonth}-01`;
+  const start = addDays(first, -weekday(first));
+  const cells = [];
+  for (let i = 0; i < 42; i++) {
+    const d = addDays(start, i);
+    if (i === 35 && d.slice(0, 7) !== calMonth) break; // skip an empty sixth row
+    const list = items[d] || [];
+    const chips = list.map(it => it.kind === 'match'
+      ? `<span class="chip match ${it.res ? 'played' : ''}">${shirt(kitColor(it.side === 'home' ? awayKit(game.club.kit, it.opp.kit) : it.opp.kit))}<span>${it.side === 'home' ? 'vs' : 'at'} ${esc(it.opp.name)}</span>${it.res ? `<b>${it.side === 'home' ? `${it.res.hs}-${it.res.as}` : `${it.res.as}-${it.res.hs}`}</b>` : ''}</span>`
+      : `<span class="chip cev ${it.cls || ''}">${esc(it.text)}</span>`).join('');
+    const dots = list.map(it => `<i class="dot ${it.kind === 'match' ? 'match' : it.cls || 'cev'}"></i>`).join('');
+    cells.push(`<button class="day ${d.slice(0, 7) !== calMonth ? 'other' : ''} ${d === today ? 'today' : ''} ${d === calDay ? 'sel' : ''} ${d < today ? 'past' : ''}" data-act="cal-day" data-day="${d}">
+      <span class="dnum">${Number(d.slice(8))}</span><span class="chips">${chips}</span><span class="dots">${dots}</span></button>`);
+  }
+  const sel = items[calDay] || [];
+  const detail = sel.length ? sel.map(it => it.kind === 'match'
+    ? `<div class="detail-item">${matchLine(it)}${it.next ? '<button class="btn primary small-btn" data-go="prematch">Prepare match</button>' : ''}</div>`
+    : `<div class="detail-item cev ${it.cls || ''}">${esc(it.text)}</div>`).join('')
+    : '<p class="muted">Nothing planned. A quiet day in the village.</p>';
   return layout(`
-    <h1>Calendar</h1>
-    <p class="muted small">Season ${game.season} · ${esc(game.league.name)}</p>
-    <div class="cal-grid">${calendarWeeks().map(w => weekCard(w)).join('')}</div>`, 'calendar');
+    <div class="cal-top">
+      <h1>${MONTHS[m - 1]} ${y}</h1>
+      <div class="cal-nav">
+        <button class="btn small-btn" data-act="cal-month" data-dir="-1">Previous</button>
+        <button class="btn small-btn" data-act="cal-month" data-dir="0">Today</button>
+        <button class="btn small-btn" data-act="cal-month" data-dir="1">Next</button>
+      </div>
+    </div>
+    <p class="muted small">Today is ${dayLabel(today)} · Season ${game.season}</p>
+    <div class="cal-layout">
+      <div class="month">
+        ${WEEKDAYS.map(w => `<div class="wday">${w}</div>`).join('')}
+        ${cells.join('')}
+      </div>
+      <section class="panel day-detail">
+        <h2>${dayLabel(calDay)}</h2>
+        ${detail}
+      </section>
+    </div>`, 'calendar');
+}
+
+// The next few things that will happen, from today on.
+function upcomingItems(n) {
+  const items = calendarItems();
+  return Object.keys(items).filter(d => d >= game.date).sort()
+    .flatMap(d => items[d].map(it => ({ ...it, date: d }))).slice(0, n);
 }
 
 function screenHub() {
@@ -332,14 +382,14 @@ function screenHub() {
   const a = game.club.arena;
   const raceList = Object.entries(s.races).sort((x, y) => y[1] - x[1])
     .map(([id, n]) => `${n} ${n === 1 ? raceName(id) : data.raceById[id].plural}`).join(', ');
-  const upcoming = calendarWeeks().filter(w => game.seasonOver ? w.end : w.week >= game.week).slice(0, 3);
+  const upcoming = upcomingItems(5);
   const t = table(game);
   return layout(`
     <div class="dash">
       <section class="panel d-next">${nextMatchCard()}</section>
       <section class="panel d-cal">
         <h2>Coming up</h2>
-        <div class="cal-mini">${upcoming.map(w => weekCard(w, true)).join('')}</div>
+        <ul class="upcoming">${upcoming.map(it => `<li><span class="up-date">${dayLabel(it.date)}</span>${it.kind === 'match' ? matchLine(it, true) : `<span class="up-ev ${it.cls || ''}">${esc(it.text)}</span>`}</li>`).join('') || '<li class="muted">Nothing planned.</li>'}</ul>
         <button class="btn small-btn" data-go="calendar">Full calendar</button>
       </section>
       <section class="panel d-club">
@@ -370,7 +420,7 @@ function screenHub() {
       </section>
       <section class="panel d-news">
         <h2>News</h2>
-        <ul class="news">${game.news.slice(-12).reverse().map(n => `<li><span class="muted small">Week ${n.week}</span> ${esc(n.text)}</li>`).join('')}</ul>
+        <ul class="news">${game.news.slice(-12).reverse().map(n => `<li><span class="muted small">${n.date ? dayLabel(n.date) : `Week ${n.week}`}</span> ${esc(n.text)}</li>`).join('')}</ul>
       </section>
     </div>`, 'hub');
 }
@@ -504,6 +554,17 @@ function needToken() {
 const actions = {
   kickoff() { kickoff(); },
   'league-tab'(btn) { leagueTab = btn.dataset.tab; render(); },
+  'cal-day'(btn) { calDay = btn.dataset.day; calMonth = calDay.slice(0, 7); render(); },
+  'cal-month'(btn) {
+    const dir = Number(btn.dataset.dir);
+    if (dir === 0) { calMonth = game.date.slice(0, 7); calDay = game.date; }
+    else {
+      let [y, m] = calMonth.split('-').map(Number);
+      m += dir; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
+      calMonth = `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}`;
+    }
+    render();
+  },
   'new-season'() {
     if (!game.seasonOver) return;
     startNewSeason(game, data, KITS);
@@ -572,7 +633,12 @@ async function importFile(input) {
 
 document.addEventListener('click', e => {
   const goEl = e.target.closest('[data-go]');
-  if (goEl) { if (location.hash.startsWith('#/new')) readDraft(); go(goEl.dataset.go); return; }
+  if (goEl) {
+    if (location.hash.startsWith('#/new')) readDraft();
+    if (goEl.dataset.go === 'calendar') { calMonth = null; calDay = null; }
+    go(goEl.dataset.go);
+    return;
+  }
   const seg = e.target.closest('[data-segval]');
   if (seg) { setSegment(seg.closest('[data-seg]').dataset.seg, seg.dataset.segval); return; }
   const act = e.target.closest('[data-act]');

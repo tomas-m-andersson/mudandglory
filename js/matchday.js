@@ -2,7 +2,7 @@
 
 import { rng, overall } from './gen.js';
 import { createMatch, pickLineup, summary, FORMATIONS, MENTALITIES, AGGRESSIONS, TEMPOS } from './match.js';
-import { club, userFixture, applySquad, playOtherMatches, advanceRound, position, hasPlayed, awayKit, ROUNDS, ordinal } from './league.js';
+import { club, userFixture, applySquad, playOtherMatches, advanceRound, position, hasPlayed, awayKit, ROUNDS, ordinal, fixtureDate, dayLabel } from './league.js';
 
 // Reading time per line: a base plus time per character, so long lines stay longer.
 const LINE_BASE = { slow: 3500, normal: 1800, fast: 900 };
@@ -43,7 +43,7 @@ export function screenPrematch() {
   return ctx.layout(`
     <h1>Match Day</h1>
     ${versus(info)}
-    <p class="muted small center">${esc(game.league.name)}, round ${game.league.round + 1} of ${ROUNDS}. ${userSide === 'home' ? 'Home' : 'Away'} at the ${esc(home.arena.name)}.</p>
+    <p class="muted small center">${dayLabel(fixtureDate(game.season, game.league.round))} · ${esc(game.league.name)}, round ${game.league.round + 1} of ${ROUNDS}. ${userSide === 'home' ? 'Home' : 'Away'} at the ${esc(home.arena.name)}.</p>
     <div class="prematch-grid">
     <section class="panel form">
       <h2>Tactics</h2>
@@ -98,6 +98,7 @@ export function kickoff() {
   if (game.pendingMatch) { ctx.go('match'); return; }
   const info = userFixture(game);
   if (!info) return;
+  game.date = fixtureDate(game.season, game.league.round); // match day
   game.pendingMatch = {
     season: game.season,
     round: game.league.round,

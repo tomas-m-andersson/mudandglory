@@ -453,3 +453,65 @@ p { margin: 0 0 10px; }
   .match-controls .seg { margin: 0; }
   .match-controls .row-buttons { margin: 0; gap: 10px; }
 }
+
+/* ---------- Month calendar ---------- */
+.cal-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.cal-top h1 { margin: 0; }
+.cal-nav { display: flex; gap: 8px; }
+.cal-nav .small-btn { margin: 0; }
+.cal-layout { display: flex; flex-direction: column; gap: 16px; margin-top: 12px; }
+.month { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.wday { text-align: center; color: var(--muted); font-size: 12px; padding: 4px 0; text-transform: uppercase; }
+.day {
+  font: inherit; color: var(--ink); text-align: left; cursor: pointer;
+  background: var(--panel); border: 2px solid var(--edge); padding: 4px; min-height: 56px;
+  display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow: hidden;
+}
+.day:hover { border-color: var(--muted); }
+.day.other { opacity: 0.35; }
+.day.past .dnum { color: var(--muted); }
+.day.today { border-color: var(--gold); box-shadow: inset 0 0 0 2px var(--gold); }
+.day.sel { background: var(--panel2); border-color: var(--ink); }
+.dnum { font-size: 13px; }
+.day.today .dnum { color: var(--gold); }
+.chips { display: none; }
+.dots { display: flex; gap: 3px; flex-wrap: wrap; margin-top: auto; }
+.dot { width: 8px; height: 8px; background: var(--muted); display: block; }
+.dot.match { background: var(--blood); }
+.dot.back { background: var(--grass); }
+.dot.out { background: #e0675e; }
+.dot.season { background: var(--gold); }
+.day-detail .detail-item { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-top: 2px dashed var(--edge); }
+.day-detail .detail-item:first-of-type { border-top: none; }
+.day-detail .detail-item .small-btn { margin: 0 0 0 auto; }
+.detail-item.cev.back { color: #9fd36a; }
+.detail-item.cev.out { color: #e0675e; }
+.detail-item.cev.season { color: var(--gold); }
+.detail-item .cal-match { flex: 1; }
+
+.upcoming { list-style: none; margin: 0 0 12px; padding: 0; }
+.upcoming li { padding: 8px 0; border-bottom: 2px dashed var(--edge); display: flex; flex-direction: column; gap: 4px; }
+.up-date { font-size: 12px; color: var(--gold); }
+.up-ev { font-size: 14px; color: var(--muted); }
+.up-ev.back { color: #9fd36a; }
+.up-ev.out { color: #e0675e; }
+.up-ev.season { color: var(--gold); }
+
+@media (min-width: 1000px) {
+  .cal-layout { display: grid; grid-template-columns: 1fr 280px; align-items: start; }
+  .month { gap: 6px; }
+  .day { min-height: 112px; padding: 8px; }
+  .dnum { font-size: 15px; }
+  .chips { display: flex; flex-direction: column; gap: 4px; }
+  .dots { display: none; }
+  .chip { display: flex; align-items: flex-start; gap: 4px; font-size: 11px; line-height: 1.25; padding: 3px 5px; background: var(--bg); border-left: 3px solid var(--muted); overflow-wrap: anywhere; }
+  .chip span { min-width: 0; }
+  .chip .shirt { width: 14px; height: 14px; flex: none; margin-top: 1px; }
+  .chip.match { border-left-color: var(--blood); }
+  .chip.match b { margin-left: auto; color: var(--gold); font-weight: 800; padding-left: 4px; white-space: nowrap; flex: none; overflow-wrap: normal; }
+  .chip.match.played { opacity: 0.8; }
+  .chip.cev.back { border-left-color: var(--grass); color: #9fd36a; }
+  .chip.cev.out { border-left-color: var(--blood); color: #e0675e; }
+  .chip.cev.season { border-left-color: var(--gold); color: var(--gold); }
+  .day-detail { position: sticky; top: 96px; }
+}

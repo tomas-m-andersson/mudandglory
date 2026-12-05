@@ -10,6 +10,28 @@ const KEY_STATS = { GK: ['GK', 'DIS'], DEF: ['DEF', 'STR'], MID: ['TEC', 'STA'],
 const ARENA_WORDS = ['Meadow', 'Field', 'Paddock', 'Green', 'Common', 'Pasture'];
 const YELLOW_LIMIT = 5;
 
+// ---------- dates ----------
+// The game has its own years. Season 1 is played in 1247. Dates are YYYY-MM-DD strings.
+export const FIRST_YEAR = 1247;
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+const toDate = iso => { const [y, m, d] = iso.split('-').map(Number); const t = new Date(Date.UTC(2000, m - 1, d)); t.setUTCFullYear(y); return t; };
+const toIso = t => `${String(t.getUTCFullYear()).padStart(4, '0')}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}`;
+export const addDays = (iso, n) => { const t = toDate(iso); t.setUTCDate(t.getUTCDate() + n); return toIso(t); };
+// 0 = Monday ... 6 = Sunday
+export const weekday = iso => (toDate(iso).getUTCDay() + 6) % 7;
+export const dayLabel = iso => `${WEEKDAYS[weekday(iso)]} ${iso}`;
+
+// League matches are played on Saturdays, starting with the first Saturday from 2 August.
+export function fixtureDate(season, round) {
+  let d = `${FIRST_YEAR + season - 1}-08-02`;
+  while (weekday(d) !== 5) d = addDays(d, 1);
+  return addDays(d, round * 7);
+}
+export const seasonStart = season => addDays(fixtureDate(season, 0), -5);
+export const seasonEnd = season => addDays(fixtureDate(season, ROUNDS - 1), 1);
+
 // ---------- setup ----------
 
 export function createLeague(game, data, kits) {
@@ -37,6 +59,7 @@ export function createLeague(game, data, kits) {
   }
   game.league = { name: LEAGUE_NAME, clubs, round: 0, results: [], fixtures: makeFixtures(r, ['user', ...clubs.map(c => c.id)]) };
   game.week = 1;
+  game.date = seasonStart(game.season);
   game.seasonOver = false;
 }
 
@@ -220,7 +243,8 @@ export function applySquad(game, data, clubObj, states, oppName, r) {
     const id = clubObj.isUser ? `p${game.nextId++}` : `${clubObj.id}-p${clubObj.nextId++}`;
     const np = makePlayer(r, data, pos, id, -2);
     players.push(np);
-    news.push(`The village sends ${np.name}, a ${data.raceById[np.race].name.toLowerCase()}, to fill the gap. He has never played football before.`);
+    const race = data.raceById[np.race].name.toLowerCase();
+    news.push(`The village sends ${np.name}, ${/^[aeiou]/.test(race) ? 'an' : 'a'} ${race}, to fill the gap. He has never played football before.`);
   }
   return news;
 }
@@ -259,6 +283,7 @@ export function advanceRound(game) {
   const l = game.league;
   l.round++;
   game.week++;
+  game.date = addDays(fixtureDate(game.season, l.round - 1), 2);
   if (l.round >= ROUNDS) {
     game.seasonOver = true;
     const t = table(game);
@@ -284,6 +309,7 @@ export function startNewSeason(game, data, kits) {
   l.results = [];
   l.fixtures = makeFixtures(r, ['user', ...l.clubs.map(c => c.id)]);
   game.week = 1;
+  game.date = seasonStart(game.season);
   game.seasonOver = false;
   game.news.push({ week: 1, text: `Season ${game.season} of the ${l.name} begins. Everyone is a year older, and some of them even a year wiser.` });
 }
