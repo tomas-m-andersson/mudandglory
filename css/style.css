@@ -336,3 +336,120 @@ p { margin: 0 0 10px; }
 .res-row .rs { min-width: 48px; text-align: center; color: var(--gold); }
 .res-row.me { color: var(--gold); }
 .tabs button { padding: 10px 4px; font-size: 14px; }
+
+/* ---------- Calendar ---------- */
+.cal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.cal-week {
+  background: var(--panel); border: var(--px) solid var(--edge); box-shadow: var(--px) var(--px) 0 #0e0b08;
+  padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 120px;
+}
+.cal-week.past { opacity: 0.6; }
+.cal-week.current { border-color: var(--gold); opacity: 1; }
+.cal-week.end { border-style: dashed; }
+.cal-head { display: flex; align-items: center; gap: 8px; color: var(--gold); }
+.cal-head > span:first-child { flex: 1; }
+.cal-now { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; background: var(--gold); color: var(--bg); padding: 2px 6px; }
+.cal-match { display: flex; align-items: center; gap: 10px; }
+.cal-match .shirt { width: 30px; height: 30px; flex: none; }
+.cal-opp { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.cal-opp span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-score { color: var(--gold); white-space: nowrap; }
+.wdl { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; flex: none; }
+.wdl.W { background: var(--grass); }
+.wdl.D { background: var(--mud); }
+.wdl.L { background: var(--blood); }
+.cal-events { list-style: none; margin: 0; padding: 0; font-size: 13px; color: var(--muted); }
+.cal-events li { padding: 3px 0 3px 12px; position: relative; }
+.cal-events li::before { content: ''; position: absolute; left: 0; top: 10px; width: 5px; height: 5px; background: var(--muted); }
+.cal-events li.back { color: #9fd36a; }
+.cal-events li.back::before { background: var(--grass); }
+.cal-events li.out { color: #e0675e; }
+.cal-events li.out::before { background: var(--blood); }
+.cal-mini { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.cal-mini .cal-week { min-height: 0; box-shadow: none; }
+
+/* ---------- Dashboard and other screens, mobile first ---------- */
+.dash { display: flex; flex-direction: column; }
+.ltable.mini td { padding: 5px 2px; }
+.ltable.mini td.lclub span { max-width: none; }
+.desk-only { display: none; }
+.tab-off { display: none; }
+.lineup { display: none; }
+.match-body { flex: 1; min-height: 0; display: flex; }
+.match-center { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+.match-center .feed { flex: 1; }
+.squad-group { margin-bottom: 8px; }
+
+/* ---------- Wide screens: use the whole screen ---------- */
+@media (min-width: 1000px) {
+  :root { --nav-w: 210px; }
+
+  #app.shell .bottomnav {
+    top: 0; right: auto; width: var(--nav-w); flex-direction: column; justify-content: flex-start;
+    border-top: none; border-right: var(--px) solid var(--edge); padding: 84px 0 0;
+  }
+  #app.shell .bottomnav button {
+    flex: none; flex-direction: row; justify-content: flex-start; gap: 14px;
+    padding: 14px 24px; font-size: 16px;
+  }
+  #app.shell .bottomnav button.active { background: var(--panel2); box-shadow: inset 4px 0 0 var(--gold); }
+  #app.shell .topbar { padding: 14px 32px; z-index: 20; }
+  #app.shell .club-name { font-size: 20px; }
+  #app.shell .screen { margin-left: var(--nav-w); max-width: 1600px; padding: 28px 40px 48px; }
+  .narrow { padding-top: 48px; }
+
+  h1 { font-size: 32px; }
+
+  .dash { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 20px; align-items: start; }
+  .dash .panel { margin-bottom: 20px; }
+  .d-next { grid-column: span 2; }
+  .d-cal { grid-row: span 2; }
+  .d-news { grid-column: span 2; }
+  .d-next .next-match .shirt { width: 64px; height: 64px; }
+  .d-next .next-match strong { font-size: 22px; }
+
+  .squad-groups { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 24px; }
+
+  .mobile-only { display: none; }
+  .desk-only { display: block; }
+  .league-panels { display: grid; grid-template-columns: 3fr 2fr; gap: 20px; align-items: start; }
+  .league-panels .tab-off { display: block; }
+  .fixtures-scroll { max-height: 70vh; overflow-y: auto; padding-right: 8px; }
+  .ltable { font-size: 16px; }
+  .ltable td.lclub span { max-width: none; }
+
+  .prematch-grid, .report-grid, .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; align-items: start; }
+  .sticky-cta { position: static; background: none; }
+  .versus .shirt { width: 72px; height: 72px; }
+  .vs-team strong { font-size: 20px; }
+
+  .cal-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+
+  /* Match: feed in the middle, line-ups on each side. */
+  .match-screen { max-width: none; }
+  .scoreboard { padding: 16px 40px; }
+  .scoreboard .shirt { width: 56px; height: 56px; }
+  .sb-team { font-size: 18px; }
+  .sb-score { font-size: 52px; }
+  .match-body { gap: 20px; padding: 0 20px; }
+  .lineup {
+    display: block; width: 290px; flex: none; overflow-y: auto;
+    padding: 14px 0; 
+  }
+  .lineup h3 { margin: 0 0 4px; display: flex; }
+  .lineup h3 .ev-team { font-size: 13px; }
+  .lineup ul { list-style: none; margin: 10px 0 0; padding: 0; }
+  .lineup li { display: flex; align-items: center; gap: 8px; padding: 7px 10px; background: var(--panel); margin-bottom: 4px; border-left: 4px solid var(--kit); font-size: 14px; }
+  .lineup li.gone { opacity: 0.45; }
+  .lineup .role { width: 34px; }
+  .lname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lmarks { display: flex; gap: 2px; }
+  .lmarks .kbadge { margin: 0; min-width: 20px; height: 20px; font-size: 11px; }
+  .match-center .feed { padding: 14px 0; }
+  .highlight .hl { left: 0; right: 0; padding: 40px 24px; }
+  .hl-title { font-size: 48px; }
+  .hl-text { font-size: 20px; }
+  .match-controls { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: center; padding: 12px 40px; }
+  .match-controls .seg { margin: 0; }
+  .match-controls .row-buttons { margin: 0; gap: 10px; }
+}

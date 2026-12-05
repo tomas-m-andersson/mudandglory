@@ -40,16 +40,49 @@ export function createLeague(game, data, kits) {
   game.seasonOver = false;
 }
 
-// Round robin (circle method), then the same rounds again with home and away swapped.
+// Several tries, keep the schedule with the shortest run of home or away matches in a row.
 function makeFixtures(r, ids) {
+  let best = null, bestRun = Infinity;
+  for (let i = 0; i < 300 && bestRun > 2; i++) {
+    const f = makeFixturesOnce(r, ids);
+    const run = longestRun(f, ids);
+    if (run < bestRun) { best = f; bestRun = run; }
+  }
+  return best;
+}
+
+function longestRun(fixtures, ids) {
+  let worst = 0;
+  for (const id of ids) {
+    let run = 0, last = null;
+    for (const round of fixtures) {
+      const home = round.find(f => f.h === id || f.a === id).h === id;
+      run = home === last ? run + 1 : 1;
+      last = home;
+      worst = Math.max(worst, run);
+    }
+  }
+  return worst;
+}
+
+// Round robin (circle method), then the same rounds again with home and away swapped.
+function makeFixturesOnce(r, ids) {
   let t = ids.slice().sort(() => r() - 0.5);
   const n = t.length;
   const first = [];
+  const homes = {}, lastHome = {};
+  // Home goes to the team that was away last time (then the one with fewer home games),
+  // so nobody plays a long run of home or away matches.
+  const wantsHome = x => (lastHome[x] === false ? 2 : lastHome[x] === true ? 0 : 1) * 100 - (homes[x] || 0);
   for (let k = 0; k < n - 1; k++) {
     const round = [];
     for (let i = 0; i < n / 2; i++) {
       const a = t[i], b = t[n - 1 - i];
-      round.push((k + i) % 2 === 0 ? { h: a, a: b } : { h: b, a: a });
+      const aHome = wantsHome(a) > wantsHome(b) || (wantsHome(a) === wantsHome(b) && r() < 0.5);
+      const f = aHome ? { h: a, a: b } : { h: b, a: a };
+      homes[f.h] = (homes[f.h] || 0) + 1;
+      lastHome[f.h] = true; lastHome[f.a] = false;
+      round.push(f);
     }
     first.push(round);
     t = [t[0], t[n - 1], ...t.slice(1, n - 1)];

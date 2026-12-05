@@ -130,7 +130,7 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
       const ns = addState(t, inP, s.role);
       ns.from = min;
       t.on.push(ns);
-      say(min, 'sub', { team: t.name, a: inP.name, b: s.p.name }, { team: t.side });
+      say(min, 'sub', { team: t.name, a: inP.name, b: s.p.name }, { team: t.side, pin: inP.id, pout: s.p.id, role: s.role });
     } else {
       say(min, 'no_sub', { team: t.name }, { team: t.side });
     }
@@ -140,15 +140,15 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
     const t = s.team;
     if (straightRed) {
       s.rating -= 2; s.sentOff = true;
-      say(min, 'red', { d: s.p.name }, { team: t.side, highlight: true, kind: 'red' });
+      say(min, 'red', { d: s.p.name }, { team: t.side, highlight: true, kind: 'red', pid: s.p.id });
       takeOff(t, s, min);
     } else if (s.yellow === 1) {
       s.yellow = 2; s.rating -= 1.5; s.sentOff = true;
-      say(min, 'second_yellow', { d: s.p.name }, { team: t.side, highlight: true, kind: 'red' });
+      say(min, 'second_yellow', { d: s.p.name }, { team: t.side, highlight: true, kind: 'red', pid: s.p.id });
       takeOff(t, s, min);
     } else {
       s.yellow = 1; s.rating -= 0.5;
-      say(min, 'yellow', { d: s.p.name }, { team: t.side, kind: 'yellow' });
+      say(min, 'yellow', { d: s.p.name }, { team: t.side, kind: 'yellow', pid: s.p.id });
     }
   }
 
@@ -160,18 +160,18 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
       if (v.p.traits.includes('regeneration')) { say(min, 'regen', vars, { team: v.team.side }); return; }
       v.injury = { level: 'light', name: pick(text.injuries.light), weeks: Math.floor(r() * 2) };
       v.rating -= 0.3;
-      say(min, 'injury_light', vars, { team: v.team.side, kind: 'injury' });
+      say(min, 'injury_light', vars, { team: v.team.side, kind: 'injury', pid: v.p.id });
       return;
     }
     if (sev < 98) {
       v.injury = { level: 'serious', name: pick(text.injuries.serious), weeks: 3 + Math.floor(r() * 6) };
-      say(min, 'injury_serious', vars, { team: v.team.side, highlight: true, kind: 'injury' });
+      say(min, 'injury_serious', vars, { team: v.team.side, highlight: true, kind: 'injury', pid: v.p.id });
     } else if (settings.deaths && r() < 0.1) {
       v.dead = true;
-      say(min, 'death', vars, { team: v.team.side, highlight: true, kind: 'death' });
+      say(min, 'death', vars, { team: v.team.side, highlight: true, kind: 'death', pid: v.p.id });
     } else {
       v.injury = { level: 'permanent', name: pick(text.injuries.permanent), weeks: 4 + Math.floor(r() * 7) };
-      say(min, 'injury_permanent', vars, { team: v.team.side, highlight: true, kind: 'injury' });
+      say(min, 'injury_permanent', vars, { team: v.team.side, highlight: true, kind: 'injury', pid: v.p.id });
     }
     takeOff(v.team, v, min);
   }
@@ -209,7 +209,7 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
       shooter.goals++;
       shooter.rating += 1.2;
       if (gk) gk.rating -= 0.4;
-      say(min, sr.raw === 20 ? 'crit_goal' : 'goal', vars, { team: att.side, highlight: true, kind: 'goal' });
+      say(min, sr.raw === 20 ? 'crit_goal' : 'goal', vars, { team: att.side, highlight: true, kind: 'goal', pid: shooter.p.id });
     } else if (sr.raw === 1) {
       shooter.rating -= 0.3;
       say(min, 'fumble', vars, { team: att.side });

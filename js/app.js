@@ -4,7 +4,7 @@ import { ghLoad, ghSave } from './github.js';
 import { createLeague, startNewSeason, userFixture, table, ROUNDS, ordinal, hasPlayed, awayKit, club as getClub } from './league.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, togglePause } from './matchday.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.3.1';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -87,6 +87,7 @@ const ICONS = {
   squad: '<svg viewBox="0 0 16 16" class="ico"><rect x="2" y="2" width="4" height="2"/><rect x="10" y="2" width="4" height="2"/><rect x="1" y="4" width="14" height="3"/><rect x="4" y="7" width="8" height="8"/></svg>',
   settings: '<svg viewBox="0 0 16 16" class="ico"><rect x="7" y="1" width="2" height="3"/><rect x="7" y="12" width="2" height="3"/><rect x="1" y="7" width="3" height="2"/><rect x="12" y="7" width="3" height="2"/><rect x="4" y="4" width="8" height="8"/><rect x="7" y="7" width="2" height="2" class="cut"/></svg>',
   league: '<svg viewBox="0 0 16 16" class="ico"><rect x="3" y="2" width="10" height="6"/><rect x="1" y="3" width="2" height="3"/><rect x="13" y="3" width="2" height="3"/><rect x="5" y="8" width="6" height="2"/><rect x="7" y="10" width="2" height="2"/><rect x="4" y="12" width="8" height="3"/></svg>',
+  calendar: '<svg viewBox="0 0 16 16" class="ico"><rect x="4" y="1" width="2" height="3"/><rect x="10" y="1" width="2" height="3"/><rect x="1" y="3" width="14" height="12"/><rect x="3" y="7" width="10" height="6" class="cut"/><rect x="4" y="8" width="2" height="2"/><rect x="7" y="8" width="2" height="2"/><rect x="10" y="8" width="2" height="2"/><rect x="4" y="11" width="2" height="1"/></svg>',
   menu: '<svg viewBox="0 0 16 16" class="ico"><rect x="3" y="1" width="9" height="14"/><rect x="5" y="3" width="5" height="10" class="cut"/><rect x="8" y="8" width="1" height="1"/></svg>'
 };
 
@@ -102,7 +103,7 @@ function layout(content, active) {
     </header>
     <main class="screen">${content}</main>
     <nav class="bottomnav">
-      ${[['hub', 'Hub'], ['squad', 'Squad'], ['league', 'League'], ['settings', 'Settings'], ['', 'Menu']].map(([p, l]) =>
+      ${[['hub', 'Hub'], ['squad', 'Squad'], ['league', 'League'], ['calendar', 'Calendar'], ['settings', 'Settings'], ['', 'Menu']].map(([p, l]) =>
         `<button data-go="${p}" class="${active === p ? 'active' : ''}">${ICONS[p || 'menu']}<span>${l}</span></button>`).join('')}
     </nav>`;
 }
@@ -256,11 +257,74 @@ function screenLeague() {
   return layout(`
     <h1>${esc(l.name)}</h1>
     <p class="muted small">Season ${game.season} · ${game.seasonOver ? 'Finished' : `Round ${l.round + 1} of ${ROUNDS}`}</p>
-    <div class="seg tabs">
+    <div class="seg tabs mobile-only">
       <button class="${leagueTab === 'table' ? 'on' : ''}" data-act="league-tab" data-tab="table">Table</button>
       <button class="${leagueTab === 'fixtures' ? 'on' : ''}" data-act="league-tab" data-tab="fixtures">Fixtures</button>
     </div>
-    <section class="panel">${leagueTab === 'table' ? tableHtml : fixturesHtml}</section>`, 'league');
+    <div class="league-panels">
+      <section class="panel ${leagueTab === 'table' ? 'tab-on' : 'tab-off'}"><h2 class="desk-only">Table</h2>${tableHtml}</section>
+      <section class="panel ${leagueTab === 'fixtures' ? 'tab-on' : 'tab-off'}"><h2 class="desk-only">Fixtures</h2><div class="fixtures-scroll">${fixturesHtml}</div></section>
+    </div>`, 'league');
+}
+
+// ---------- calendar ----------
+
+function calendarWeeks() {
+  const l = game.league;
+  const weeks = [];
+  for (let i = 0; i < ROUNDS; i++) {
+    const fx = l.fixtures[i].find(f => f.h === 'user' || f.a === 'user');
+    const side = fx.h === 'user' ? 'home' : 'away';
+    const opp = getClub(game, side === 'home' ? fx.a : fx.h);
+    const res = l.results.find(x => x.round === i && x.h === fx.h && x.a === fx.a);
+    weeks.push({ week: i + 1, side, opp, res, events: [] });
+  }
+  const end = { week: ROUNDS + 1, end: true, events: [] };
+  weeks.push(end);
+  weeks[0].events.push({ text: `Season ${game.season} kicks off` });
+  weeks[ROUNDS / 2].events.push({ text: 'Second half of the season: return fixtures begin' });
+  end.events.push({ text: 'Season ends. Final table and champions.' });
+  if (!game.seasonOver) {
+    for (const p of game.players) {
+      const back = (n, what) => {
+        const w = game.week + n;
+        if (w <= ROUNDS) weeks[w - 1].events.push({ text: `${p.name} back from ${what}`, kind: 'back' });
+        else end.events.push({ text: `${p.name} misses the rest of the season (${what})`, kind: 'out' });
+      };
+      if (p.injury) back(p.injury.weeks, p.injury.name.toLowerCase());
+      if (p.suspended) back(p.suspended, 'suspension');
+    }
+  }
+  return weeks;
+}
+
+function weekCard(w, compact = false) {
+  const current = !game.seasonOver && w.week === game.week;
+  const past = game.seasonOver ? !w.end : w.week < game.week;
+  let match = '';
+  if (w.opp) {
+    let result = '';
+    if (w.res) {
+      const [mine, theirs] = w.side === 'home' ? [w.res.hs, w.res.as] : [w.res.as, w.res.hs];
+      const wdl = mine > theirs ? 'W' : mine < theirs ? 'L' : 'D';
+      result = `<span class="wdl ${wdl}">${wdl}</span><span class="cal-score">${mine} - ${theirs}</span>`;
+    }
+    const kit = w.side === 'home' ? awayKit(game.club.kit, w.opp.kit) : w.opp.kit;
+    match = `<div class="cal-match">${shirt(kitColor(kit))}<div class="cal-opp"><span class="muted small">${w.side === 'home' ? 'Home vs' : 'Away at'}</span><span>${esc(w.opp.name)}</span></div>${result}</div>`;
+  }
+  const events = w.events.map(e => `<li class="${e.kind || ''}">${esc(e.text)}</li>`).join('');
+  return `<div class="cal-week ${current ? 'current' : ''} ${past ? 'past' : ''} ${w.end ? 'end' : ''}">
+    <div class="cal-head"><span>${w.end ? 'End of season' : `Week ${w.week}`}</span>${current ? '<span class="cal-now">This week</span>' : ''}${!w.end && !compact ? `<span class="muted small">Round ${w.week}</span>` : ''}</div>
+    ${match}
+    ${events ? `<ul class="cal-events">${events}</ul>` : ''}
+  </div>`;
+}
+
+function screenCalendar() {
+  return layout(`
+    <h1>Calendar</h1>
+    <p class="muted small">Season ${game.season} · ${esc(game.league.name)}</p>
+    <div class="cal-grid">${calendarWeeks().map(w => weekCard(w)).join('')}</div>`, 'calendar');
 }
 
 function screenHub() {
@@ -268,35 +332,47 @@ function screenHub() {
   const a = game.club.arena;
   const raceList = Object.entries(s.races).sort((x, y) => y[1] - x[1])
     .map(([id, n]) => `${n} ${n === 1 ? raceName(id) : data.raceById[id].plural}`).join(', ');
+  const upcoming = calendarWeeks().filter(w => game.seasonOver ? w.end : w.week >= game.week).slice(0, 3);
+  const t = table(game);
   return layout(`
-    <section class="panel">
-      ${nextMatchCard()}
-    </section>
-    <section class="grid2">
-      <div class="panel">
+    <div class="dash">
+      <section class="panel d-next">${nextMatchCard()}</section>
+      <section class="panel d-cal">
+        <h2>Coming up</h2>
+        <div class="cal-mini">${upcoming.map(w => weekCard(w, true)).join('')}</div>
+        <button class="btn small-btn" data-go="calendar">Full calendar</button>
+      </section>
+      <section class="panel d-club">
         <h2>Club</h2>
         <dl class="facts">
           <dt>Manager</dt><dd>${esc(game.manager)}</dd>
           <dt>Village</dt><dd>${esc(game.club.village)}</dd>
           <dt>Arena</dt><dd>${esc(a.name)} (${a.capacity} spectators)</dd>
-          <dt>League</dt><dd>${esc(game.league.name)}${hasPlayed(game) ? `, ${ordinal(table(game).findIndex(r => r.id === 'user') + 1)}` : ''}</dd>
+          <dt>League</dt><dd>${esc(game.league.name)}${hasPlayed(game) ? `, ${ordinal(t.findIndex(r => r.id === 'user') + 1)}` : ''}</dd>
         </dl>
-      </div>
-      <div class="panel">
+      </section>
+      <section class="panel d-squad">
         <h2>Squad</h2>
         <dl class="facts">
           <dt>Players</dt><dd>${game.players.length}</dd>
           <dt>Average rating</dt><dd>${s.avg}</dd>
+          <dt>Injured</dt><dd>${game.players.filter(p => p.injury).length}</dd>
+          <dt>Suspended</dt><dd>${game.players.filter(p => p.suspended).length}</dd>
           <dt>Wages</dt><dd>${s.wages} gold / week</dd>
         </dl>
         <p class="small muted">${esc(raceList)}</p>
         <button class="btn small-btn" data-go="squad">View squad</button>
-      </div>
-    </section>
-    <section class="panel">
-      <h2>News</h2>
-      <ul class="news">${game.news.slice(-12).reverse().map(n => `<li><span class="muted small">Week ${n.week}</span> ${esc(n.text)}</li>`).join('')}</ul>
-    </section>`, 'hub');
+      </section>
+      <section class="panel d-table">
+        <h2>${esc(game.league.name)}</h2>
+        <table class="ltable mini"><tbody>${t.map((r, i) => `<tr class="${r.id === 'user' ? 'me' : ''}"><td>${i + 1}</td><td class="lclub">${shirt(kitColor(r.kit))}<span>${esc(r.name)}</span></td><td>${r.p}</td><td class="pts">${r.pts}</td></tr>`).join('')}</tbody></table>
+        <button class="btn small-btn" data-go="league">Full table</button>
+      </section>
+      <section class="panel d-news">
+        <h2>News</h2>
+        <ul class="news">${game.news.slice(-12).reverse().map(n => `<li><span class="muted small">Week ${n.week}</span> ${esc(n.text)}</li>`).join('')}</ul>
+      </section>
+    </div>`, 'hub');
 }
 
 const ovrClass = v => v >= 13 ? 'hi' : v >= 8 ? 'mid' : 'lo';
@@ -304,7 +380,7 @@ const ovrClass = v => v >= 13 ? 'hi' : v >= 8 ? 'mid' : 'lo';
 function screenSquad() {
   const groups = POSITIONS.map(pos => {
     const list = game.players.filter(p => p.pos === pos).sort((a, b) => overall(b) - overall(a));
-    return `
+    return `<div class="squad-group">
       <h2 class="group-title">${POS_NAMES[pos]} <span class="muted small">${list.length}</span></h2>
       <div class="plist">
         ${list.map(p => `
@@ -316,9 +392,9 @@ function screenSquad() {
               ${p.suspended ? `<span class="small injured">Suspended, ${p.suspended} ${p.suspended === 1 ? 'match' : 'matches'}</span>` : ''}</span>
             <span class="cond" title="Condition"><span style="width:${p.condition}%"></span></span>
           </button>`).join('')}
-      </div>`;
+      </div></div>`;
   }).join('');
-  return layout(`<h1>Squad</h1>${groups}`, 'squad');
+  return layout(`<h1>Squad</h1><div class="squad-groups">${groups}</div>`, 'squad');
 }
 
 function statBar(k, v) {
@@ -376,6 +452,7 @@ function screenSettings() {
   const g = settings.gh;
   const body = `
     <h1>Settings</h1>
+    <div class="settings-grid">
     <section class="panel form">
       <h2>Gameplay</h2>
       <label class="toggle"><input type="checkbox" data-set="gore" ${settings.gore ? 'checked' : ''}><span></span>Blood and gore</label>
@@ -410,6 +487,7 @@ function screenSettings() {
       <h2>Danger zone</h2>
       <button class="btn danger" data-act="delete">Delete save in this browser</button>
     </section>` : ''}
+    </div>
     <p class="muted small center">A Tale of Mud and Glory v${VERSION}</p>`;
   return game ? layout(body, 'settings') : `<div class="narrow"><button class="btn small-btn" data-go="">Back</button>${body}</div>`;
 }
@@ -526,16 +604,16 @@ document.addEventListener('submit', e => {
 
 function render() {
   const [path, arg] = location.hash.replace(/^#\/?/, '').split('/');
-  const needsGame = ['hub', 'squad', 'player', 'prematch', 'match', 'report', 'league'].includes(path);
+  const needsGame = ['hub', 'squad', 'player', 'prematch', 'match', 'report', 'league', 'calendar'].includes(path);
   if (needsGame && !game) { go(''); return; }
   if (path !== 'match') leaveMatch();
   const screens = {
     '': screenTitle, new: screenNew, hub: screenHub, squad: screenSquad,
     player: () => screenPlayer(arg), settings: screenSettings,
-    prematch: screenPrematch, match: screenMatch, report: screenReport, league: screenLeague
+    prematch: screenPrematch, match: screenMatch, report: screenReport, league: screenLeague, calendar: screenCalendar
   };
   $app.innerHTML = (screens[path] || screenTitle)();
-  $app.className = path === '' ? 'is-title' : path === 'match' ? 'is-match' : '';
+  $app.className = path === '' ? 'is-title' : path === 'match' ? 'is-match' : $app.innerHTML.includes('class="bottomnav"') ? 'shell' : '';
   window.scrollTo(0, 0);
 }
 

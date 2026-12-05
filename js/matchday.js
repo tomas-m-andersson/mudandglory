@@ -44,6 +44,7 @@ export function screenPrematch() {
     <h1>Match Day</h1>
     ${versus(info)}
     <p class="muted small center">${esc(game.league.name)}, round ${game.league.round + 1} of ${ROUNDS}. ${userSide === 'home' ? 'Home' : 'Away'} at the ${esc(home.arena.name)}.</p>
+    <div class="prematch-grid">
     <section class="panel form">
       <h2>Tactics</h2>
       <div class="grid2 tight">
@@ -62,6 +63,7 @@ export function screenPrematch() {
       ${suspended.length ? `<h2 class="mt">Suspended</h2>${suspended.map(p => `<div class="lrow"><span class="role">${p.pos}</span><span class="pinfo"><span class="pname">${esc(p.name)}</span><span class="small injured">${p.suspended} ${p.suspended === 1 ? 'match' : 'matches'}</span></span></div>`).join('')}` : ''}
       ${injured.length ? `<h2 class="mt">Injured</h2>${injured.map(p => `<div class="lrow"><span class="role">${p.pos}</span><span class="pinfo"><span class="pname">${esc(p.name)}</span><span class="small injured">${esc(p.injury.name)}, ${p.injury.weeks} ${p.injury.weeks === 1 ? 'week' : 'weeks'}</span></span></div>`).join('')}` : ''}
     </section>
+    </div>
     <div class="row-buttons sticky-cta">
       <button class="btn" data-go="hub">Back</button>
       <button class="btn primary" data-act="kickoff">Kick off</button>
@@ -158,8 +160,14 @@ export function screenMatch() {
         <div class="sb-mid"><div class="sb-score" id="sb-score">${m.home.score} - ${m.away.score}</div><div class="sb-min" id="sb-min">0'</div></div>
         <div class="sb-team">${shirt(kitColor(m.away.kit))}<span>${esc(m.away.name)}</span></div>
       </header>
-      <div class="highlight" id="highlight"></div>
-      <ol class="feed" id="feed"></ol>
+      <div class="match-body">
+        <aside class="lineup" id="lineup-home"></aside>
+        <div class="match-center">
+          <div class="highlight" id="highlight"></div>
+          <ol class="feed" id="feed"></ol>
+        </div>
+        <aside class="lineup" id="lineup-away"></aside>
+      </div>
       <footer class="match-controls" id="controls">
         ${seg('mentality', MENTALITIES, t.mentality)}
         ${seg('aggression', AGGRESSIONS, t.aggression)}
@@ -202,6 +210,7 @@ function renderEvent(e) {
   if (e.team) li.style.setProperty('--kit', kitFor(e.team));
   li.innerHTML = `<span class="ev-min">${e.min}'</span><span class="ev-body">${e.team ? teamChip(e.team) : ''}<span>${ctx.esc(e.text)}</span></span>`;
   feed.prepend(li);
+  trackLineup(e);
   document.getElementById('sb-score').textContent = `${e.score[0]} - ${e.score[1]}`;
   document.getElementById('sb-min').textContent = `${e.min}'`;
   return true;
@@ -272,9 +281,59 @@ function step() {
   schedule(delayFor(e));
 }
 
+// ---------- line-ups beside the feed (wide screens) ----------
+
+function resetLineups() {
+  const m = live.match;
+  live.lineups = {};
+  for (const side of ['home', 'away']) {
+    const t = m[side];
+    const byId = Object.fromEntries(t.players.map(p => [p.id, p]));
+    live.lineups[side] = t.lineup.xi.map(({ id, role }) => ({ id, role, name: byId[id].name, goals: 0, yellow: 0 }));
+    live.lineups[side].byId = byId;
+  }
+  drawLineups();
+}
+
+// Only events already shown change the line-ups, so nothing is given away early.
+function trackLineup(e) {
+  if (!live.lineups || !e.team) return;
+  const list = live.lineups[e.team];
+  const row = id => list.find(x => x.id === id);
+  if (e.type === 'sub') {
+    const out = row(e.pout);
+    if (out) out.off = true;
+    list.push({ id: e.pin, role: e.role, name: list.byId[e.pin]?.name || '', goals: 0, yellow: 0, on: true });
+  } else if (e.pid) {
+    const r = row(e.pid);
+    if (!r) return;
+    if (e.kind === 'goal') r.goals++;
+    if (e.type === 'yellow') r.yellow = 1;
+    if (e.kind === 'red') r.red = true;
+    if (e.kind === 'injury') r.injured = true;
+    if (e.kind === 'death') r.dead = true;
+  }
+  drawLineups();
+}
+
+function drawLineups() {
+  const m = live.match;
+  for (const side of ['home', 'away']) {
+    const box = document.getElementById(`lineup-${side}`);
+    if (!box) continue;
+    const t = m[side];
+    const rows = live.lineups[side].map(r => `<li class="${r.off || r.red || r.dead ? 'gone' : ''}">
+      <span class="role">${r.role}</span><span class="lname">${ctx.esc(r.name)}</span>
+      <span class="lmarks">${r.on ? '<span class="kbadge">IN</span>' : ''}${r.goals ? `<span class="kbadge goal">G${r.goals > 1 ? r.goals : ''}</span>` : ''}${r.yellow && !r.red ? '<span class="kbadge yellow">Y</span>' : ''}${r.red ? '<span class="kbadge red">R</span>' : ''}${r.dead ? '<span class="kbadge death">X</span>' : r.injured ? '<span class="kbadge injury">+</span>' : ''}${r.off && !r.red ? '<span class="kbadge">OUT</span>' : ''}</span></li>`).join('');
+    box.style.setProperty('--kit', kitFor(side));
+    box.innerHTML = `<h3>${teamChip(side)}</h3><p class="muted small">${t.tactics.formation} · ${t.tactics.mentality} · ${t.tactics.aggression}</p><ul>${rows}</ul>`;
+  }
+}
+
 // Draw what has already happened (when coming back to the match), then carry on.
 function startLoop() {
   if (!live || live.applied) return;
+  resetLineups();
   const shown = live.restoreTo ?? live.shown;
   live.restoreTo = null;
   const seen = live.match.events.slice(0, shown);
@@ -326,6 +385,7 @@ export function skipMatch() {
 
 export function setSegment(name, value) {
   setTactic(name, value);
+  if (live?.lineups) drawLineups();
   document.querySelectorAll(`[data-seg="${name}"] button`).forEach(b => b.classList.toggle('on', b.dataset.segval === value));
 }
 
@@ -413,6 +473,7 @@ export function screenReport() {
       <h2>Player of the Match</h2>
       <p>${esc(rep.potm)} <span class="muted small">(${rep.potmSide === 'home' ? esc(rep.home) : esc(rep.away)})</span></p>
     </section>
+    <div class="report-grid">
     <section class="panel">
       <h2>Key moments</h2>
       ${rep.key.length ? `<ul class="key">${rep.key.map(e => `<li><span class="kbadge ${e.kind}">${icon(e.kind)}</span><span class="ev-min">${e.min}'</span><span class="ev-body">${e.team ? `<span class="ev-team" style="background:${kitColor(e.team === 'home' ? rep.homeKit : rep.awayKit)};color:${inkOn(kitColor(e.team === 'home' ? rep.homeKit : rep.awayKit))}">${esc(e.team === 'home' ? rep.home : rep.away)}</span>` : ''}<span>${esc(e.text)}</span></span></li>`).join('')}</ul>` : '<p class="muted">A dull affair. Nothing worth singing about.</p>'}
@@ -428,6 +489,7 @@ export function screenReport() {
       </table>
       <p class="small muted">G goal, Y yellow card, R red card, + injury, X dead.</p>
     </section>
+    </div>
     ${rep.others?.length ? `<section class="panel">
       <h2>Other results</h2>
       ${rep.others.map(x => `<div class="res-row"><span class="rh">${esc(x.h)}</span><span class="rs">${x.hs} - ${x.as}</span><span class="ra">${esc(x.a)}</span></div>`).join('')}
