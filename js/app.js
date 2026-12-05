@@ -3,7 +3,7 @@ import { loadSettings, saveSettings, loadGame, saveGame, deleteGame, fmtDateTime
 import { ghLoad, ghSave } from './github.js';
 import { initMatchday, DEFAULT_TACTICS, ensureOpponent, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, hasLive, finishInBackground, continueMatch, togglePause } from './matchday.js';
 
-const VERSION = '0.2.3';
+const VERSION = '0.2.4';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
