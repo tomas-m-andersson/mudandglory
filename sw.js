@@ -1,7 +1,7 @@
 // Network first, cache as fallback: updates show up at once, and the game still opens offline.
-const CACHE = 'mag-v11';
+const CACHE = 'mag-v12';
 const SHELL = [
-  './', 'index.html', 'css/style.css', 'js/app.js', 'js/gen.js', 'js/state.js', 'js/github.js', 'js/match.js', 'js/matchday.js', 'js/league.js', 'js/training.js',
+  './', 'index.html', 'css/style.css', 'js/app.js', 'js/gen.js', 'js/state.js', 'js/github.js', 'js/match.js', 'js/matchday.js', 'js/league.js', 'js/training.js', 'js/club.js',
   'data/races.json', 'data/traits.json', 'data/names.json', 'data/commentary.json', 'manifest.webmanifest', 'icons/icon-192.png'
 ];
 

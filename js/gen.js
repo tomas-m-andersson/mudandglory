@@ -51,6 +51,8 @@ export function overall(p) {
   return Math.round(s / t);
 }
 
+export const wageFor = (ovr, race) => Math.max(3, Math.round((ovr * ovr / 12) * race.wage));
+
 export function makePlayer(r, data, pos, id, quality = 0) {
   const race = pickWeighted(r, data.races.filter(x => x.positions[pos] > 0).map(x => [x, x.positions[pos]]));
   const names = data.names[race.id];
@@ -75,14 +77,18 @@ export function makePlayer(r, data, pos, id, quality = 0) {
     contract: { seasons: int(r, 1, 3) }
   };
   const ovr = overall(p);
-  p.contract.wage = Math.max(3, Math.round((ovr * ovr / 8) * race.wage));
+  p.contract.wage = wageFor(ovr, race);
   return p;
 }
 
 // 18 players: 2 GK, 6 DEF, 6 MID, 4 FWD.
 export function makeSquad(r, data) {
   const slots = [...Array(2).fill('GK'), ...Array(6).fill('DEF'), ...Array(6).fill('MID'), ...Array(4).fill('FWD')];
-  return slots.map((pos, i) => makePlayer(r, data, pos, `p${i + 1}`, -1));
+  return slots.map((pos, i) => {
+    const p = makePlayer(r, data, pos, `p${i + 1}`, -1);
+    p.contract.seasons = int(r, 2, 4);
+    return p;
+  });
 }
 
 const CLUB_A = ['Mud', 'Bog', 'Oak', 'Ash', 'Grim', 'Rot', 'Thorn', 'Crow', 'Mill', 'Stone', 'Muck', 'Gallows', 'Ditch', 'Pig'];

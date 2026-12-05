@@ -548,3 +548,39 @@ p { margin: 0 0 10px; }
   .ind-row select { grid-column: auto; }
 }
 @media (max-width: 420px) { .bottomnav button span { font-size: 10px; } }
+
+/* ---------- Menu: mobile bar shows the main screens, the rest sits behind More ---------- */
+.bottomnav .desk-nav { display: none; }
+.more-list { display: flex; flex-direction: column; gap: 10px; }
+.more-btn { display: flex; align-items: center; gap: 14px; text-align: left; font-size: 17px; }
+.more-btn .ico { width: 24px; height: 24px; }
+.more-btn .ico .cut { fill: var(--panel2); }
+@media (min-width: 1000px) {
+  #app.shell .bottomnav .desk-nav { display: flex; }
+  #app.shell .bottomnav .mobile-nav { display: none; }
+}
+.row-buttons.left { justify-content: flex-start; }
+
+/* ---------- Recruit ---------- */
+.recruit-sec { margin-bottom: 24px; }
+.prospects { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.prospect { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.prospect.signed { opacity: 0.5; }
+.prospect-head { display: flex; align-items: center; gap: 12px; }
+.prospect-head .ovr { width: auto; min-width: 40px; padding: 0 6px; font-size: 16px; }
+.pstats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px 8px; font-size: 13px; }
+.pstat b { color: var(--muted); font-weight: 800; margin-right: 4px; }
+.prospect-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 14px; color: var(--gold); }
+.prospect-foot .small-btn { margin: 0; }
+@media (min-width: 700px) { .prospects { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 1300px) { .prospects { grid-template-columns: repeat(3, 1fr); } }
+
+/* ---------- Club ---------- */
+.build { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding-top: 10px; border-top: 2px dashed var(--edge); }
+.build .small-btn { margin: 6px 0 0; }
+.ledger { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ledger td { padding: 6px 4px; border-top: 2px dashed var(--edge); vertical-align: top; }
+.ledger td:first-child { white-space: nowrap; }
+.ledger td:last-child { text-align: right; white-space: nowrap; }
+.ledger .neg { color: #e0675e; }
+.ledger .pos { color: #9fd36a; }

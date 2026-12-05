@@ -246,11 +246,19 @@ export function applySquad(game, data, clubObj, states, oppName, r, result) {
     }
   }
 
-  // Too few fit players: the village sends someone.
+  news.push(...topUpSquad(game, data, clubObj, r));
+  return news;
+}
+
+// Too few fit players: the village sends someone.
+export function topUpSquad(game, data, clubObj, r) {
+  const news = [];
+  const players = clubObj.players;
   while (players.filter(p => !p.injury && !p.suspended).length < 14) {
     const pos = pick(r, POSITIONS.filter(x => x !== 'GK'));
     const id = clubObj.isUser ? `p${game.nextId++}` : `${clubObj.id}-p${clubObj.nextId++}`;
     const np = makePlayer(r, data, pos, id, -2);
+    np.contract.seasons = 1;
     players.push(np);
     const race = data.raceById[np.race].name.toLowerCase();
     news.push(`The village sends ${np.name}, ${/^[aeiou]/.test(race) ? 'an' : 'a'} ${race}, to fill the gap. He has never played football before.`);

@@ -1,11 +1,12 @@
-import { STATS, STAT_NAMES, POSITIONS, POS_NAMES, rng, overall, makeSquad, villageName, clubName } from './gen.js';
+import { STATS, STAT_NAMES, POSITIONS, POS_NAMES, rng, overall, makeSquad, villageName, clubName, wageFor } from './gen.js';
 import { loadSettings, saveSettings, loadGame, saveGame, deleteGame, fmtDateTime, isValidSave } from './state.js';
 import { ghLoad, ghSave } from './github.js';
 import { FOCUS, INTENSITY, DEFAULT_TRAINING, needFor, capFor } from './training.js';
-import { createLeague, startNewSeason, userFixture, table, ROUNDS, ordinal, hasPlayed, awayKit, club as getClub, fixtureDate, seasonStart, seasonEnd, addDays, weekday, dayLabel, MONTHS, WEEKDAYS } from './league.js';
+import { ARENAS, SQUAD_MAX, SQUAD_MIN, TICKET, ALE, SPONSOR, TAVERN_COST, PRIZES, DEBT_LIMIT, money, wageBill, upkeep, demand, startBuilding, checkConstruction, constructionDate, releaseCost, extendOffer, seasonContracts, recruitPool, signPlayer } from './club.js';
+import { topUpSquad, createLeague, startNewSeason, userFixture, table, ROUNDS, ordinal, hasPlayed, awayKit, club as getClub, fixtureDate, seasonStart, seasonEnd, addDays, weekday, dayLabel, MONTHS, WEEKDAYS } from './league.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, togglePause } from './matchday.js';
 
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -38,6 +39,12 @@ function migrate(g) {
   g.tactics = { ...DEFAULT_TACTICS, ...(g.tactics || {}) };
   g.matchCount = g.matchCount || 0;
   g.events = g.events || [];
+  if (!g.econ) {
+    // Version 0.5 brought the economy: wages were rebalanced.
+    for (const p of g.players) p.contract.wage = wageFor(overall(p), data.raceById[p.race]);
+    g.ledger = g.ledger || [];
+    g.econ = 1;
+  }
   g.training = { ...DEFAULT_TRAINING, ...(g.training || {}), individual: { ...(g.training?.individual || {}) } };
   if (g.league && !g.date) {
     g.date = g.seasonOver ? addDays(seasonEnd(g.season), 1) : g.league.round === 0 ? seasonStart(g.season) : addDays(fixtureDate(g.season, g.league.round - 1), 2);
@@ -98,11 +105,26 @@ const ICONS = {
   settings: '<svg viewBox="0 0 16 16" class="ico"><rect x="7" y="1" width="2" height="3"/><rect x="7" y="12" width="2" height="3"/><rect x="1" y="7" width="3" height="2"/><rect x="12" y="7" width="3" height="2"/><rect x="4" y="4" width="8" height="8"/><rect x="7" y="7" width="2" height="2" class="cut"/></svg>',
   league: '<svg viewBox="0 0 16 16" class="ico"><rect x="3" y="2" width="10" height="6"/><rect x="1" y="3" width="2" height="3"/><rect x="13" y="3" width="2" height="3"/><rect x="5" y="8" width="6" height="2"/><rect x="7" y="10" width="2" height="2"/><rect x="4" y="12" width="8" height="3"/></svg>',
   training: '<svg viewBox="0 0 16 16" class="ico"><rect x="1" y="5" width="3" height="6"/><rect x="12" y="5" width="3" height="6"/><rect x="0" y="6" width="1" height="4"/><rect x="15" y="6" width="1" height="4"/><rect x="4" y="7" width="8" height="2"/></svg>',
+  recruit: '<svg viewBox="0 0 16 16" class="ico"><rect x="2" y="2" width="7" height="2"/><rect x="1" y="4" width="2" height="5"/><rect x="8" y="4" width="2" height="5"/><rect x="2" y="9" width="7" height="2"/><rect x="9" y="10" width="2" height="2"/><rect x="11" y="12" width="2" height="2"/><rect x="13" y="14" width="2" height="2"/></svg>',
+  club: '<svg viewBox="0 0 16 16" class="ico"><rect x="6" y="1" width="4" height="2"/><rect x="5" y="3" width="6" height="2"/><rect x="3" y="5" width="10" height="2"/><rect x="2" y="7" width="12" height="8"/><rect x="7" y="9" width="2" height="4" class="cut"/></svg>',
+  more: '<svg viewBox="0 0 16 16" class="ico"><rect x="1" y="7" width="3" height="3"/><rect x="6" y="7" width="3" height="3"/><rect x="11" y="7" width="3" height="3"/></svg>',
   calendar: '<svg viewBox="0 0 16 16" class="ico"><rect x="4" y="1" width="2" height="3"/><rect x="10" y="1" width="2" height="3"/><rect x="1" y="3" width="14" height="12"/><rect x="3" y="7" width="10" height="6" class="cut"/><rect x="4" y="8" width="2" height="2"/><rect x="7" y="8" width="2" height="2"/><rect x="10" y="8" width="2" height="2"/><rect x="4" y="11" width="2" height="1"/></svg>',
   menu: '<svg viewBox="0 0 16 16" class="ico"><rect x="3" y="1" width="9" height="14"/><rect x="5" y="3" width="5" height="10" class="cut"/><rect x="8" y="8" width="1" height="1"/></svg>'
 };
 
 const shirt = color => `<svg viewBox="0 0 16 16" class="shirt"><rect x="2" y="2" width="4" height="2" fill="${color}"/><rect x="10" y="2" width="4" height="2" fill="${color}"/><rect x="1" y="4" width="14" height="3" fill="${color}"/><rect x="4" y="7" width="8" height="8" fill="${color}"/><rect x="6" y="2" width="4" height="1" fill="#1c1610"/></svg>`;
+
+// [route, label, shown in the mobile bar]. On mobile, the rest sits behind More.
+const NAV = [['hub', 'Hub', true], ['squad', 'Squad', true], ['training', 'Training', true], ['recruit', 'Recruit', false],
+  ['league', 'League', true], ['calendar', 'Calendar', false], ['club', 'Club', false], ['settings', 'Settings', false], ['', 'Menu', false], ['more', 'More', true]];
+const MORE = ['recruit', 'calendar', 'club', 'settings'];
+
+function screenMore() {
+  return layout(`<h1>More</h1>
+    <div class="more-list">
+      ${NAV.filter(([p, , m]) => !m && p !== 'more').map(([p, l]) => `<button class="btn more-btn" data-go="${p}">${ICONS[p || 'menu']}<span>${l === 'Menu' ? 'Main menu' : l}</span></button>`).join('')}
+    </div>`, 'more');
+}
 
 function layout(content, active) {
   const c = game.club;
@@ -114,8 +136,8 @@ function layout(content, active) {
     </header>
     <main class="screen">${content}</main>
     <nav class="bottomnav">
-      ${[['hub', 'Hub'], ['squad', 'Squad'], ['training', 'Training'], ['league', 'League'], ['calendar', 'Calendar'], ['settings', 'Settings'], ['', 'Menu']].map(([p, l]) =>
-        `<button data-go="${p}" class="${active === p ? 'active' : ''}">${ICONS[p || 'menu']}<span>${l}</span></button>`).join('')}
+      ${NAV.map(([p, l, mobile]) =>
+        `<button data-go="${p}" class="${active === p || (p === 'more' && MORE.includes(active)) ? 'active' : ''} ${mobile ? '' : 'desk-nav'} ${p === 'more' ? 'mobile-nav' : ''}">${ICONS[p || 'menu']}<span>${l}</span></button>`).join('')}
     </nav>`;
 }
 
@@ -198,6 +220,8 @@ async function createGame() {
     tactics: { ...DEFAULT_TACTICS },
     training: { ...DEFAULT_TRAINING, individual: {} },
     matchCount: 0,
+    econ: 1,
+    ledger: [],
     news: [
       { week: 1, text: `The board of ${draft.club.trim()} has handed you the keys to the Mud Field. They also handed you a shovel.` },
       { week: 1, text: `Welcome, ${draft.manager.trim()}. Your predecessor was trampled by a cow during training. The cow has not been punished.` },
@@ -227,6 +251,7 @@ function nextMatchCard() {
     const ls = game.lastSeason || {};
     return `<h2>Season ${game.season} is over</h2>
       <p>You finished <strong>${ordinal(ls.position)}</strong> with ${ls.points} points. ${ls.position === 1 ? 'Champions!' : `Champions: ${esc(ls.champion)}.`}</p>
+      ${(() => { const exp = game.players.filter(p => p.contract.seasons === 1); return exp.length ? `<p class="small">These contracts end when the new season starts: ${exp.map(p => `<a href="#/player/${p.id}">${esc(p.name)}</a>`).join(', ')}. Open a player to extend his contract.</p>` : ''; })()}
       <div class="row-buttons">${reportBtn}<button class="btn" data-go="league">Final table</button>
       <button class="btn primary" data-act="new-season">Start season ${game.season + 1}</button></div>`;
   }
@@ -318,6 +343,9 @@ function calendarItems() {
       if (d >= game.date || done) add(d, { kind: 'event', cls: 'training', text: `Training: ${t.focus}, ${t.intensity}${done ? ' (done)' : ''}` });
     }
   }
+  if (game.construction) add(constructionDate(game), { kind: 'event', cls: 'season', text: `${ARENAS[game.construction.level - 1].name} is finished` });
+  const expiring = game.players.filter(p => p.contract.seasons === 1);
+  if (expiring.length) add(end, { kind: 'event', cls: 'out', text: `Contracts end: ${expiring.map(p => p.name).join(', ')}` });
   for (const e of game.events || []) add(e.date, { kind: 'event', cls: e.type || '', text: e.title });
   return items;
 }
@@ -411,8 +439,12 @@ function screenHub() {
           <dt>Manager</dt><dd>${esc(game.manager)}</dd>
           <dt>Village</dt><dd>${esc(game.club.village)}</dd>
           <dt>Arena</dt><dd>${esc(a.name)} (${a.capacity} spectators)</dd>
+          ${game.construction ? `<dt>Building</dt><dd>${esc(ARENAS[game.construction.level - 1].name)}, ready ${constructionDate(game)}</dd>` : ''}
           <dt>League</dt><dd>${esc(game.league.name)}${hasPlayed(game) ? `, ${ordinal(t.findIndex(r => r.id === 'user') + 1)}` : ''}</dd>
+          <dt>Gold</dt><dd class="${game.gold < 0 ? 'injured' : ''}">${game.gold.toLocaleString('en-US')}</dd>
         </dl>
+        ${game.debtWeeks ? `<p class="injured small">In debt for ${game.debtWeeks} ${game.debtWeeks === 1 ? 'week' : 'weeks'}. After ${DEBT_LIMIT} weeks the board sacks you.</p>` : ''}
+        <button class="btn small-btn" data-go="club">Finances and arena</button>
       </section>
       <section class="panel d-squad">
         <h2>Squad</h2>
@@ -457,7 +489,9 @@ function screenSquad() {
           </button>`).join('')}
       </div></div>`;
   }).join('');
-  return layout(`<h1>Squad</h1><div class="squad-groups">${groups}</div>`, 'squad');
+  return layout(`<div class="cal-top"><h1>Squad</h1><span class="muted">${game.players.length} / ${SQUAD_MAX} players · Wages ${wageBill(game)} gold / week</span></div>
+    <div class="row-buttons left"><button class="btn small-btn" data-go="recruit">Recruit players</button></div>
+    <div class="squad-groups">${groups}</div>`, 'squad');
 }
 
 function statBar(k, v) {
@@ -512,8 +546,12 @@ function screenPlayer(id) {
           <h2>Contract</h2>
           <dl class="facts">
             <dt>Wage</dt><dd>${p.contract.wage} gold / week</dd>
-            <dt>Length</dt><dd>${p.contract.seasons} ${p.contract.seasons === 1 ? 'season' : 'seasons'}</dd>
+            <dt>Length</dt><dd>${p.contract.seasons === 1 ? '<span class="injured">Ends after this season</span>' : `${p.contract.seasons} seasons`}</dd>
           </dl>
+          <div class="row-buttons left">
+            ${p.contract.seasons === 1 ? `<button class="btn small-btn" data-act="extend" data-id="${p.id}">Extend: 2 seasons at ${extendOffer(p).wage} gold / week</button>` : ''}
+            <button class="btn small-btn danger" data-act="release" data-id="${p.id}">Release (${releaseCost(p)} gold)</button>
+          </div>
         </div>
       </div>
     </section>`, 'squad');
@@ -587,6 +625,109 @@ function screenTraining() {
     </div>`, 'training');
 }
 
+// ---------- recruit ----------
+
+function prospectCard(pr, kind, i) {
+  const p = pr.p;
+  const race = data.raceById[p.race];
+  const ovr = overall(p);
+  const ovrText = pr.ranges ? `${Math.max(1, ovr - 2)}-${Math.min(20, ovr + 2)}` : ovr;
+  const stats = STATS.map(k => pr.ranges
+    ? `<span class="pstat"><b>${k}</b> ${pr.ranges[k][0]}-${pr.ranges[k][1]}</span>`
+    : `<span class="pstat"><b>${k}</b> ${p.stats[k]}</span>`).join('');
+  return `<div class="panel prospect ${pr.signed ? 'signed' : ''}">
+    <div class="prospect-head"><span class="ovr ${pr.ranges ? 'mid' : ovrClass(ovr)}">${ovrText}</span>
+      <div class="pinfo"><strong>${esc(p.name)}</strong><span class="muted small">${race.name} · ${p.pos} · Age ${p.age} · ${esc(data.traits[p.traits[0]].name)}</span>
+      ${p.injury ? `<span class="small injured">${esc(p.injury.name)}, ${p.injury.weeks} ${p.injury.weeks === 1 ? 'week' : 'weeks'}</span>` : ''}</div></div>
+    <div class="pstats">${stats}</div>
+    ${pr.note ? `<p class="small muted">${esc(pr.note)}</p>` : ''}
+    <div class="prospect-foot"><span>${pr.wage} gold / week${pr.fee ? ` · fee ${pr.fee}` : ''} · ${pr.seasons} ${pr.seasons === 1 ? 'season' : 'seasons'}</span>
+      ${pr.signed ? '<span class="kbadge goal">Signed</span>' : `<button class="btn small-btn primary" data-act="sign" data-kind="${kind}" data-i="${i}">Sign</button>`}</div>
+  </div>`;
+}
+
+function screenRecruit() {
+  const pool = recruitPool(game, data);
+  persist();
+  return layout(`
+    <div class="cal-top"><h1>Recruit</h1><span class="muted">${game.players.length} / ${SQUAD_MAX} players · ${game.gold.toLocaleString('en-US')} gold</span></div>
+    <p class="muted small">New faces turn up every week. Signed players join the squad at once.</p>
+    <section class="recruit-sec">
+      <h2>The tavern</h2>
+      <p class="small muted">Buy a round and listen to the drunks brag. You only get a rough idea of how good they are. They want a signing fee.</p>
+      ${pool.tavernOpen
+        ? `<div class="prospects">${pool.tavern.map((pr, i) => prospectCard(pr, 'tavern', i)).join('')}</div>`
+        : `<button class="btn primary" data-act="tavern">Buy a round (${TAVERN_COST} gold)</button>`}
+    </section>
+    <section class="recruit-sec">
+      <h2>The notice board</h2>
+      <p class="small muted">Free agents: no fee, short contracts, honest numbers. Often old, sometimes broken.</p>
+      <div class="prospects">${pool.free.map((pr, i) => prospectCard(pr, 'free', i)).join('')}</div>
+    </section>`, 'recruit');
+}
+
+// ---------- club: finances and arena ----------
+
+function screenClub() {
+  const a = game.club.arena;
+  const next = ARENAS[a.level];
+  const homeLeft = game.seasonOver ? 0 : game.league.fixtures.slice(game.league.round).filter(r => r.some(f => f.h === 'user')).length;
+  const want = demand(game, 1);
+  const weekly = SPONSOR.weekly - wageBill(game) - upkeep(game);
+  const pos = table(game).findIndex(r => r.id === 'user') + 1;
+  const ledger = (game.ledger || []).slice(-25).reverse();
+  return layout(`
+    <h1>Club</h1>
+    <div class="settings-grid">
+      <div>
+        <section class="panel">
+          <h2>Finances</h2>
+          <dl class="facts">
+            <dt>Gold</dt><dd class="${game.gold < 0 ? 'injured' : ''}">${game.gold.toLocaleString('en-US')}</dd>
+            <dt>Wages</dt><dd>-${wageBill(game)} / week</dd>
+            <dt>Upkeep</dt><dd>-${upkeep(game)} / week</dd>
+            <dt>Sponsor (${esc(SPONSOR.name)})</dt><dd>+${SPONSOR.weekly} / week</dd>
+            <dt>Every week</dt><dd class="${weekly < 0 ? 'injured' : ''}">${weekly > 0 ? '+' : ''}${weekly}</dd>
+            <dt>Home match</dt><dd>+${TICKET + ALE} per spectator</dd>
+            <dt>Home matches left</dt><dd>${homeLeft}</dd>
+            <dt>Prize money</dt><dd>${PRIZES[0]} for 1st, ${PRIZES[PRIZES.length - 1]} for last${hasPlayed(game) ? ` (now ${ordinal(pos)}: ${PRIZES[pos - 1]})` : ''}</dd>
+          </dl>
+          ${game.debtWeeks ? `<p class="injured">In debt for ${game.debtWeeks} ${game.debtWeeks === 1 ? 'week' : 'weeks'}. After ${DEBT_LIMIT} weeks in a row the board sacks you.</p>` : `<p class="small muted">If the club is in debt for ${DEBT_LIMIT} weeks in a row, the board sacks you.</p>`}
+        </section>
+        <section class="panel">
+          <h2>Arena</h2>
+          <dl class="facts">
+            <dt>Now</dt><dd>${esc(a.name)}</dd>
+            <dt>Capacity</dt><dd>${a.capacity} spectators</dd>
+            <dt>People who want to come</dt><dd>about ${want}</dd>
+          </dl>
+          <p class="small muted">More people want to come when the team wins. If more want to come than there is room for, you are losing money.</p>
+          ${game.construction
+            ? `<p>The <strong>${esc(ARENAS[game.construction.level - 1].name)}</strong> is being built. Ready ${constructionDate(game)}.</p>`
+            : next && !next.later
+              ? `<div class="build"><strong>Next: ${esc(next.name)}</strong><span class="small muted">${next.capacity} spectators · ${next.cost.toLocaleString('en-US')} gold · ${next.weeks} weeks to build · upkeep ${next.upkeep} / week</span>
+                 <button class="btn primary small-btn" data-act="build" ${game.gold < next.cost ? 'disabled' : ''}>Build it</button></div>`
+              : `<p class="small muted">Bigger arenas come in a later version.${next ? ` Next up: ${esc(next.name)}.` : ''}</p>`}
+        </section>
+      </div>
+      <section class="panel">
+        <h2>Ledger</h2>
+        ${ledger.length ? `<table class="ledger"><tbody>${ledger.map(e => `<tr><td class="muted small">${e.date || ''}</td><td>${esc(e.text)}</td><td class="${e.amount < 0 ? 'neg' : 'pos'}">${e.amount > 0 ? '+' : ''}${e.amount}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Nothing yet.</p>'}
+      </section>
+    </div>`, 'club');
+}
+
+function screenGameOver() {
+  const g = game.gameOver;
+  return `<div class="title-screen">
+    <div class="logo"><div class="logo-small">Game over</div><div class="logo-big">Sacked</div></div>
+    <p>${esc(g.reason)}</p>
+    <p class="muted small">${esc(game.club.name)} · Season ${game.season} · ${g.date || ''}</p>
+    <div class="menu"><button class="btn primary" data-act="game-over-new">Start a new game</button>
+    <button class="btn" data-act="export">Export the save file first</button></div>
+  </div>`;
+}
+
 function screenSettings() {
   const g = settings.gh;
   const body = `
@@ -642,6 +783,57 @@ function needToken() {
 
 const actions = {
   kickoff() { kickoff(); },
+  'tavern'() {
+    const pool = recruitPool(game, data);
+    if (pool.tavernOpen) return;
+    if (game.gold < TAVERN_COST) { toast('Not even enough gold for a round of ale.', 'bad'); return; }
+    money(game, -TAVERN_COST, 'A round of ale at the tavern');
+    pool.tavernOpen = true;
+    persist(); render();
+  },
+  async sign(btn) {
+    const pool = recruitPool(game, data);
+    const pr = (btn.dataset.kind === 'tavern' ? pool.tavern : pool.free)[Number(btn.dataset.i)];
+    if (!pr) return;
+    const cost = pr.fee ? `${pr.fee} gold now and ` : '';
+    if (!(await confirmBox(`Sign ${pr.p.name}?`, `${cost}${pr.wage} gold every week for ${pr.seasons} ${pr.seasons === 1 ? 'season' : 'seasons'}.`, 'Sign him'))) return;
+    const res = signPlayer(game, btn.dataset.kind, Number(btn.dataset.i));
+    if (!res.ok) { toast(res.msg, 'bad'); return; }
+    game.news.push({ week: game.week, text: `${res.player.name} has signed for ${game.club.name}.` });
+    toast(`${res.player.name} signed.`, 'good');
+    persist(); render();
+  },
+  async release(btn) {
+    const p = game.players.find(x => x.id === btn.dataset.id);
+    if (!p) return;
+    if (game.players.length <= SQUAD_MIN) { toast(`You need at least ${SQUAD_MIN} players.`, 'bad'); return; }
+    if (!(await confirmBox(`Release ${p.name}?`, `He gets ${releaseCost(p)} gold to leave (4 weeks' wages). He will not come back.`, 'Release him', true))) return;
+    money(game, -releaseCost(p), `Released: ${p.name}`);
+    game.players = game.players.filter(x => x.id !== p.id);
+    delete game.training.individual[p.id];
+    game.news.push({ week: game.week, text: `${p.name} has been released. He spits on the pitch on his way out.` });
+    persist(); go('squad');
+  },
+  extend(btn) {
+    const p = game.players.find(x => x.id === btn.dataset.id);
+    if (!p) return;
+    if ((p.morale ?? 60) < 35) { toast(`${p.name} is too unhappy to sign. Raise his morale first.`, 'bad'); return; }
+    const o = extendOffer(p);
+    p.contract.seasons += o.seasons;
+    p.contract.wage = o.wage;
+    game.news.push({ week: game.week, text: `${p.name} has signed a new contract: ${o.seasons} more seasons at ${o.wage} gold a week.` });
+    toast('Contract extended.', 'good');
+    persist(); render();
+  },
+  async build() {
+    const next = ARENAS[game.club.arena.level];
+    if (!next || next.later) return;
+    if (!(await confirmBox(`Build the ${next.name}?`, `It costs ${next.cost.toLocaleString('en-US')} gold and takes ${next.weeks} weeks. Upkeep ${next.upkeep} gold a week.`, 'Build it'))) return;
+    if (!startBuilding(game)) { toast('Not enough gold.', 'bad'); return; }
+    game.news.push({ week: game.week, text: `Work has started on the ${next.name}. The builders want ale in advance.` });
+    persist(); render();
+  },
+  'game-over-new'() { resetLive(); deleteGame(); game = null; go('new'); },
   'train-focus'(btn) { game.training.focus = btn.dataset.v; persist(); render(); },
   'train-intensity'(btn) { game.training.intensity = btn.dataset.v; persist(); render(); },
   'league-tab'(btn) { leagueTab = btn.dataset.tab; render(); },
@@ -658,7 +850,12 @@ const actions = {
   },
   'new-season'() {
     if (!game.seasonOver) return;
+    const left = seasonContracts(game);
     startNewSeason(game, data, KITS);
+    for (const p of left) game.news.push({ week: 1, text: `${p.name}'s contract has ended. He packs his boots and leaves the village.` });
+    const built = checkConstruction(game);
+    if (built) game.news.push({ week: 1, text: `The ${built.name} is finished! Room for ${built.capacity} spectators now.` });
+    for (const t of topUpSquad(game, data, getClub(game, 'user'), rng(Date.now() >>> 0))) game.news.push({ week: 1, text: t });
     persist();
     render();
   },
@@ -766,13 +963,14 @@ document.addEventListener('submit', e => {
 
 function render() {
   const [path, arg] = location.hash.replace(/^#\/?/, '').split('/');
-  const needsGame = ['hub', 'squad', 'player', 'prematch', 'match', 'report', 'league', 'calendar', 'training'].includes(path);
+  const needsGame = ['hub', 'squad', 'player', 'prematch', 'match', 'report', 'league', 'calendar', 'training', 'recruit', 'club', 'more'].includes(path);
+  if (game?.gameOver && needsGame) { $app.innerHTML = screenGameOver(); $app.className = 'is-title'; return; }
   if (needsGame && !game) { go(''); return; }
   if (path !== 'match') leaveMatch();
   const screens = {
     '': screenTitle, new: screenNew, hub: screenHub, squad: screenSquad,
     player: () => screenPlayer(arg), settings: screenSettings,
-    prematch: screenPrematch, match: screenMatch, report: screenReport, league: screenLeague, calendar: screenCalendar, training: screenTraining
+    prematch: screenPrematch, match: screenMatch, report: screenReport, league: screenLeague, calendar: screenCalendar, training: screenTraining, recruit: screenRecruit, club: screenClub, more: screenMore
   };
   $app.innerHTML = (screens[path] || screenTitle)();
   $app.className = path === '' ? 'is-title' : path === 'match' ? 'is-match' : $app.innerHTML.includes('class="bottomnav"') ? 'shell' : '';

@@ -2,6 +2,7 @@
 
 import { rng, overall } from './gen.js';
 import { trainClub, trainAiClub, DEFAULT_TRAINING } from './training.js';
+import { attendance, weeklyFinances, checkConstruction, seasonPrize } from './club.js';
 import { createMatch, pickLineup, summary, FORMATIONS, MENTALITIES, AGGRESSIONS, TEMPOS } from './match.js';
 import { club, userFixture, applySquad, playOtherMatches, advanceRound, position, hasPlayed, awayKit, ROUNDS, ordinal, fixtureDate, dayLabel } from './league.js';
 
@@ -143,6 +144,8 @@ export function kickoff() {
     shown: 0,
     changes: []
   };
+  // Your own home matches: how many people actually turn up.
+  if (info.userSide === 'home') game.pendingMatch.crowd = attendance(game, game.pendingMatch.seed);
   ctx.persist();
   live = null;
   ctx.go('match');
@@ -162,7 +165,7 @@ function buildLive() {
   const [home, away] = pm.userSide === 'home' ? [myTeam, oppTeam] : [oppTeam, myTeam];
   away.kit = awayKit(home.kit, away.kit);
   const homeClub = pm.userSide === 'home' ? me : opp;
-  const match = createMatch({ home, away, seed: pm.seed, settings: pm.settings, text: data.commentary, crowd: homeClub.arena.capacity });
+  const match = createMatch({ home, away, seed: pm.seed, settings: pm.settings, text: data.commentary, crowd: pm.crowd ?? homeClub.arena.capacity });
   const applyChanges = step => pm.changes.filter(c => c.step === step).forEach(c => match.setTactics(pm.userSide, c.patch));
   for (let i = 0; i < pm.steps; i++) { applyChanges(i); match.next(); }
   applyChanges(pm.steps);
@@ -480,10 +483,19 @@ function applyResult() {
   };
   game.news.push({ week: game.week, text: `Round ${l.round + 1}: ${m.home.name} ${sum.score[0]} - ${sum.score[1]} ${m.away.name}. You ${resultWord}.${sum.abandoned ? ` The match was abandoned: ${sum.abandoned === 'home' ? m.home.name : m.away.name} had fewer than seven players left.` : ''}` });
   for (const t of news) game.news.push({ week: game.week, text: t });
+  const moneyNews = weeklyFinances(game, { home: us === 'home', crowd: pm.crowd || 0, abandoned: sum.abandoned === us });
+  for (const t of moneyNews) game.news.push({ week: game.week, text: t });
+  game.lastReport.crowd = us === 'home' ? pm.crowd : null;
   game.matchCount = (game.matchCount || 0) + 1;
   // The computer clubs train for the coming week.
   l.clubs.forEach((c, i) => trainAiClub(c, data, pm.seed + 977 * (i + 1)));
   advanceRound(game);
+  const built = checkConstruction(game);
+  if (built) game.news.push({ week: game.week, text: `The ${built.name} is finished! Room for ${built.capacity} spectators now.` });
+  if (game.seasonOver && game.lastSeason) {
+    const prize = seasonPrize(game, game.lastSeason.position);
+    if (prize) game.news.push({ week: game.week, text: `The league pays ${prize} gold in prize money.` });
+  }
   game.news.push({ week: game.week, text: `You are ${ordinal(position(game, 'user'))} in the ${l.name}.` });
   game.news = game.news.slice(-40);
   ctx.persist();
@@ -498,7 +510,7 @@ export function screenReport() {
   const icon = k => ({ goal: 'G', red: 'R', yellow: 'Y', injury: '+', death: 'X', abandoned: '!' }[k] || '');
   return ctx.layout(`
     <h1>Match Report</h1>
-    <p class="muted small">${esc(game.league?.name || '')}, round ${rep.round || '-'}</p>
+    <p class="muted small">${esc(game.league?.name || '')}, round ${rep.round || '-'}${rep.crowd ? ` · ${rep.crowd} spectators` : ''}</p>
     <section class="panel versus">
       <div class="vs-team">${shirt(kitColor(rep.homeKit))}<strong>${esc(rep.home)}</strong></div>
       <div class="vs big">${rep.score[0]} - ${rep.score[1]}</div>
