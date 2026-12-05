@@ -236,7 +236,7 @@ p { margin: 0 0 10px; }
 }
 .ev-min { color: var(--muted); width: 34px; flex: none; }
 .ev.goal { background: #3a2f14; color: var(--gold); }
-.ev.red, .ev.death { background: #3a1410; }
+.ev.red, .ev.death, .ev.abandoned { background: #3a1410; }
 .ev.injury { background: #2e1812; }
 .ev.break { background: var(--panel2); color: var(--gold); }
 @keyframes evin { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
@@ -250,7 +250,7 @@ p { margin: 0 0 10px; }
 }
 .highlight.show .hl { opacity: 1; transform: none; }
 .hl-title { font-size: 34px; color: var(--gold); text-shadow: var(--px) var(--px) 0 var(--blood); margin-bottom: 10px; position: relative; letter-spacing: 2px; }
-.hl.red .hl-title, .hl.death .hl-title, .hl.injury .hl-title { color: #e0675e; text-shadow: var(--px) var(--px) 0 #000; }
+.hl.red .hl-title, .hl.death .hl-title, .hl.abandoned .hl-title, .hl.injury .hl-title { color: #e0675e; text-shadow: var(--px) var(--px) 0 #000; }
 .hl-text { position: relative; }
 /* Pixel blood splatter drawn with box-shadows. */
 .blood {
@@ -290,6 +290,7 @@ p { margin: 0 0 10px; }
 .kbadge.red { color: var(--ink); background: var(--blood); border-color: var(--blood-hi); }
 .kbadge.injury { color: #e0675e; border-color: var(--blood); }
 .kbadge.death { color: var(--ink); background: #000; border-color: var(--blood); }
+.kbadge.abandoned { color: var(--gold); border-color: var(--gold); }
 .ratings { width: 100%; border-collapse: collapse; }
 .ratings th { text-align: left; color: var(--muted); font-size: 13px; padding-bottom: 6px; }
 .ratings td { padding: 6px 4px 6px 0; border-top: 2px dashed var(--edge); }

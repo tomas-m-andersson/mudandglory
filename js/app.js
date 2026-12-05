@@ -3,7 +3,7 @@ import { loadSettings, saveSettings, loadGame, saveGame, deleteGame, fmtDateTime
 import { ghLoad, ghSave } from './github.js';
 import { initMatchday, DEFAULT_TACTICS, ensureOpponent, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, hasLive, finishInBackground } from './matchday.js';
 
-const VERSION = '0.2.0';
+const VERSION = '0.2.1';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -252,7 +252,8 @@ function screenSquad() {
             <span class="ovr ${ovrClass(overall(p))}">${overall(p)}</span>
             <span class="pinfo"><span class="pname">${esc(p.name)}</span>
               <span class="muted small">${raceName(p.race)} · ${p.pos} · Age ${p.age}</span>
-              ${p.injury ? `<span class="small injured">${esc(p.injury.name)}, ${p.injury.weeks} ${p.injury.weeks === 1 ? 'week' : 'weeks'}</span>` : ''}</span>
+              ${p.injury ? `<span class="small injured">${esc(p.injury.name)}, ${p.injury.weeks} ${p.injury.weeks === 1 ? 'week' : 'weeks'}</span>` : ''}
+              ${p.suspended ? `<span class="small injured">Suspended, ${p.suspended} ${p.suspended === 1 ? 'match' : 'matches'}</span>` : ''}</span>
             <span class="cond" title="Condition"><span style="width:${p.condition}%"></span></span>
           </button>`).join('')}
       </div>`;
@@ -295,6 +296,7 @@ function screenPlayer(id) {
             <dt>Condition</dt><dd>${p.condition}%</dd>
             <dt>Morale</dt><dd>${p.morale}%</dd>
             <dt>Injury</dt><dd>${p.injury ? `<span class="injured">${esc(p.injury.name)}, ${p.injury.weeks} ${p.injury.weeks === 1 ? 'week' : 'weeks'}</span>` : 'None'}</dd>
+            <dt>Suspension</dt><dd>${p.suspended ? `<span class="injured">${p.suspended} ${p.suspended === 1 ? 'match' : 'matches'}</span>` : 'None'}</dd>
             <dt>XP</dt><dd>${p.xp}</dd>
           </dl>
         </div>

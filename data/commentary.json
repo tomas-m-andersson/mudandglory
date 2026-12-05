@@ -12,6 +12,10 @@
     "Full-time! {home} {hs} - {as} {away}.",
     "That's it. The final whistle: {home} {hs} - {as} {away}."
   ],
+  "abandoned": [
+    "The referee has seen enough. {team} have fewer than seven men left. He abandons the match and hides in the ale tent. It goes down as {home} {hs} - {as} {away}.",
+    "MATCH ABANDONED. {team} cannot field seven players. The referee walks off, and the result is recorded as {home} {hs} - {as} {away}."
+  ],
   "quiet": [
     "The ball spends a while stuck in the mud. Nobody seems to mind.",
     "{a} tries a step-over and nearly loses a boot.",
@@ -139,8 +143,27 @@
     "{team} have no substitutes left. They play on with a man short."
   ],
   "injuries": {
-    "light": ["Bloody nose", "Bruised ribs", "Twisted ankle", "Split lip", "Dead leg"],
-    "serious": ["Broken leg", "Cracked skull", "Dislocated shoulder", "Broken jaw", "Torn hamstring", "Broken ribs"],
-    "permanent": ["Lost an eye", "Crushed knee", "Shattered hip", "Lost three fingers", "Ruined ankle"]
+    "light": [
+      "Bloody nose",
+      "Bruised ribs",
+      "Twisted ankle",
+      "Split lip",
+      "Dead leg"
+    ],
+    "serious": [
+      "Broken leg",
+      "Cracked skull",
+      "Dislocated shoulder",
+      "Broken jaw",
+      "Torn hamstring",
+      "Broken ribs"
+    ],
+    "permanent": [
+      "Lost an eye",
+      "Crushed knee",
+      "Shattered hip",
+      "Lost three fingers",
+      "Ruined ankle"
+    ]
   }
 }

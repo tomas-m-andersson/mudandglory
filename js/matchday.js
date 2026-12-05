@@ -6,7 +6,7 @@ import { createMatch, pickLineup, summary, FORMATIONS, MENTALITIES, AGGRESSIONS,
 const LINE_MS = { slow: 1600, normal: 900, fast: 300 };
 const HIGHLIGHT_MS = { slow: 2800, normal: 2000, fast: 1000 };
 const KEY_STATS = { GK: ['GK', 'DIS'], DEF: ['DEF', 'STR'], MID: ['TEC', 'STA'], FWD: ['SHO', 'PAC'] };
-const HIGHLIGHT_TITLES = { goal: 'GOAL', red: 'RED CARD', injury: 'INJURY', death: 'DEATH ON THE PITCH', save: 'SAVE' };
+const HIGHLIGHT_TITLES = { goal: 'GOAL', red: 'RED CARD', injury: 'INJURY', death: 'DEATH ON THE PITCH', save: 'SAVE', abandoned: 'MATCH ABANDONED' };
 
 let ctx;
 let live = null;
@@ -56,6 +56,7 @@ export function screenPrematch() {
   const lineup = pickLineup(game.players, t.formation);
   const byId = Object.fromEntries(game.players.map(p => [p.id, p]));
   const injured = game.players.filter(p => p.injury);
+  const suspended = game.players.filter(p => p.suspended);
   const row = (p, role) => `<div class="lrow"><span class="role">${role}</span><span class="ovr sm">${overall(p)}</span>
     <span class="pinfo"><span class="pname">${esc(p.name)}</span><span class="muted small">${raceName(p.race)}${p.pos !== role ? ` · plays ${p.pos}` : ''} · Condition ${p.condition}%</span></span></div>`;
   return ctx.layout(`
@@ -81,6 +82,7 @@ export function screenPrematch() {
       ${lineup.xi.map(({ id, role }) => row(byId[id], role)).join('')}
       <h2 class="mt">Bench</h2>
       ${lineup.bench.length ? lineup.bench.map(id => row(byId[id], byId[id].pos)).join('') : '<p class="muted">Nobody.</p>'}
+      ${suspended.length ? `<h2 class="mt">Suspended</h2>${suspended.map(p => `<div class="lrow"><span class="role">${p.pos}</span><span class="pinfo"><span class="pname">${esc(p.name)}</span><span class="small injured">${p.suspended} ${p.suspended === 1 ? 'match' : 'matches'}</span></span></div>`).join('')}` : ''}
       ${injured.length ? `<h2 class="mt">Injured</h2>${injured.map(p => `<div class="lrow"><span class="role">${p.pos}</span><span class="pinfo"><span class="pname">${esc(p.name)}</span><span class="small injured">${esc(p.injury.name)}, ${p.injury.weeks} ${p.injury.weeks === 1 ? 'week' : 'weeks'}</span></span></div>`).join('')}` : ''}
     </section>
     <div class="row-buttons sticky-cta">
@@ -247,6 +249,11 @@ function applyResult() {
   const byId = Object.fromEntries(game.players.map(p => [p.id, p]));
   const mine = sum.players.filter(s => s.side === 'home');
 
+  // Suspended players have now served one match.
+  for (const p of game.players) {
+    if (p.suspended) { p.suspended--; if (p.suspended <= 0) delete p.suspended; }
+  }
+
   for (const s of mine) {
     const p = byId[s.id];
     if (!p) continue;
@@ -274,7 +281,11 @@ function applyResult() {
         news.push(`${p.name} is out for ${s.injury.weeks} weeks with a ${s.injury.name.toLowerCase()}.`);
       }
     }
-    if (s.sentOff) news.push(`${p.name} was sent off against ${m.away.name}.`);
+    if (s.sentOff) {
+      const ban = s.yellow === 2 ? 1 : 2 + Math.floor(r() * 2);
+      p.suspended = ban;
+      news.push(`${p.name} was sent off against ${m.away.name} and is suspended for ${ban} ${ban === 1 ? 'match' : 'matches'}.`);
+    }
   }
 
   // A week passes: everyone recovers a little and injuries heal.
@@ -287,7 +298,7 @@ function applyResult() {
   }
 
   // Too few fit players: the village sends someone.
-  while (game.players.filter(p => !p.injury).length < 14) {
+  while (game.players.filter(p => !p.injury && !p.suspended).length < 14) {
     const pos = pick(r, POSITIONS.filter(x => x !== 'GK'));
     const np = makePlayer(r, data, pos, `p${game.nextId++}`, -2);
     game.players.push(np);
@@ -304,9 +315,10 @@ function applyResult() {
     potm: playerName(sum.potm),
     potmSide: sum.players.find(x => x.id === sum.potm)?.side,
     mine: mine.filter(s => s.minutes > 0 || s.dead).map(s => ({ name: s.name, role: s.role, rating: s.rating, goals: s.goals, yellow: s.yellow, sentOff: s.sentOff, injury: s.injury, dead: s.dead })),
-    key: m.events.filter(e => ['goal', 'red', 'injury', 'death'].includes(e.kind) || e.type === 'yellow').map(e => ({ min: e.min, text: e.text, kind: e.kind || e.type, team: e.team }))
+    abandoned: sum.abandoned,
+    key: m.events.filter(e => ['goal', 'red', 'injury', 'death', 'abandoned'].includes(e.kind) || e.type === 'yellow').map(e => ({ min: e.min, text: e.text, kind: e.kind || e.type, team: e.team }))
   };
-  game.news.push({ week: game.week, text: `Friendly: ${m.home.name} ${hs} - ${as} ${m.away.name}. You ${resultWord}.` });
+  game.news.push({ week: game.week, text: `Friendly: ${m.home.name} ${hs} - ${as} ${m.away.name}. You ${resultWord}.${sum.abandoned ? ` The match was abandoned: ${sum.abandoned === 'home' ? m.home.name : m.away.name} had fewer than seven players left.` : ''}` });
   for (const t of news) game.news.push({ week: game.week, text: t });
   game.news = game.news.slice(-30);
   game.week++;
@@ -321,7 +333,7 @@ export function screenReport() {
   const { game, esc, shirt, kitColor } = ctx;
   const rep = game.lastReport;
   if (!rep) return ctx.layout('<p>No match played yet.</p>', 'hub');
-  const icon = k => ({ goal: 'G', red: 'R', yellow: 'Y', injury: '+', death: 'X' }[k] || '');
+  const icon = k => ({ goal: 'G', red: 'R', yellow: 'Y', injury: '+', death: 'X', abandoned: '!' }[k] || '');
   return ctx.layout(`
     <h1>Match Report</h1>
     <section class="panel versus">
@@ -329,6 +341,7 @@ export function screenReport() {
       <div class="vs big">${rep.score[0]} - ${rep.score[1]}</div>
       <div class="vs-team">${shirt(kitColor(rep.awayKit))}<strong>${esc(rep.away)}</strong></div>
     </section>
+    ${rep.abandoned ? `<p class="center injured">Match abandoned. ${rep.abandoned === 'home' ? esc(rep.home) : esc(rep.away)} had fewer than seven players left.</p>` : ''}
     <section class="panel">
       <h2>Player of the Match</h2>
       <p>${esc(rep.potm)} <span class="muted small">(${rep.potmSide === 'home' ? esc(rep.home) : esc(rep.away)})</span></p>

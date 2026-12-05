@@ -31,7 +31,7 @@ const TEMPO = {
 
 // Best available XI for a formation, plus up to 5 on the bench.
 export function pickLineup(players, formation) {
-  const avail = players.filter(p => !p.injury && !p.dead);
+  const avail = players.filter(p => !p.injury && !p.dead && !p.suspended);
   const used = new Set();
   const xi = [];
   const need = { GK: 1, ...FORMATIONS[formation] };
@@ -292,12 +292,27 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
   const minutes = new Set();
   while (minutes.size < 30) minutes.add(1 + Math.floor(r() * 90));
   const plan = [...minutes].sort((a, b) => a - b);
-  let i = 0, started = false, halfDone = false, done = false;
+  let i = 0, started = false, halfDone = false, done = false, abandoned = null;
+
+  // Fewer than 7 players left: the referee abandons the match.
+  function checkAbandon(min) {
+    for (const t of [home, away]) {
+      if (active(t).length >= 7) continue;
+      const o = other(t);
+      if (o.score - t.score < 3) { t.score = 0; o.score = 3; }
+      abandoned = t.side;
+      done = true;
+      for (const tm of [home, away]) for (const s of tm.on) if (!s.out) s.minutes = min - s.from;
+      say(min, 'abandoned', { team: t.name, home: home.name, away: away.name, hs: home.score, as: away.score }, { team: t.side, highlight: true, kind: 'abandoned' });
+      return;
+    }
+  }
   const vars = () => ({ home: home.name, away: away.name, hs: home.score, as: away.score, crowd });
 
   return {
     home, away, events,
     get done() { return done; },
+    get abandoned() { return abandoned; },
     // Run the next moment. Returns the new events.
     next() {
       if (done) return [];
@@ -309,7 +324,9 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
         halfDone = true; half = 2;
         say(45, 'halftime', vars(), { kind: 'break' });
       } else if (i < plan.length) {
-        moment(plan[i++]);
+        const min = plan[i++];
+        moment(min);
+        checkAbandon(min);
       } else {
         done = true;
         for (const t of [home, away]) for (const s of t.on) if (!s.out) s.minutes = 90 - s.from;
@@ -332,5 +349,5 @@ export function summary(match) {
     injury: s.injury, dead: s.dead, minutes: s.minutes
   }));
   const potm = all.slice().sort((a, b) => b.rating - a.rating || b.goals - a.goals)[0];
-  return { score: [match.home.score, match.away.score], players: all, potm: potm?.id };
+  return { score: [match.home.score, match.away.score], players: all, potm: potm?.id, abandoned: match.abandoned };
 }
