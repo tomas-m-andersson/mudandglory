@@ -1,6 +1,10 @@
 // Match day: preparation, the live match and the report.
 
 import { rng, overall } from './gen.js';
+import { Stage, pitchFor, faceHTML, crestHTML, iconHTML } from './art.js';
+
+// Small pixel icons for match events. n = how many (goals).
+const evIcon = (key, n = 1) => Array.from({ length: Math.max(1, n) }, () => iconHTML('match', key, 20, key)).join('');
 import { trainClub, trainAiClub, DEFAULT_TRAINING } from './training.js';
 import { attendance, weeklyFinances, checkConstruction, seasonPrize } from './club.js';
 import { createMatch, pickLineup, summary, FORMATIONS, MENTALITIES, AGGRESSIONS, TEMPOS } from './match.js';
@@ -69,7 +73,7 @@ export function screenPrematch() {
   const byId = Object.fromEntries(game.players.map(p => [p.id, p]));
   const injured = game.players.filter(p => p.injury);
   const suspended = game.players.filter(p => p.suspended);
-  const row = (p, role) => `<div class="lrow"><span class="role">${role}</span><span class="ovr sm">${overall(p)}</span>
+  const row = (p, role) => `<div class="lrow"><span class="role">${role}</span>${faceHTML(p, 32)}<span class="ovr sm">${overall(p)}</span>
     <span class="pinfo"><span class="pname">${esc(p.name)}</span><span class="muted small">${raceName(p.race)}${p.pos !== role ? ` · plays ${p.pos}` : ''} · Condition ${p.condition}%</span></span></div>`;
   return ctx.layout(`
     <h1>Match Day</h1>
@@ -107,7 +111,7 @@ function versus({ opp, userSide }) {
   const me = club(game, 'user');
   const played = hasPlayed(game);
   const [h, a] = userSide === 'home' ? [me, opp] : [opp, me];
-  const team = c => `<div class="vs-team">${shirt(kitColor(c === a ? awayKit(h.kit, c.kit) : c.kit))}<strong>${esc(c.name)}</strong>
+  const team = c => `<div class="vs-team">${crestHTML(c.name, 96)}<strong>${esc(c.name)}</strong>
     <span class="muted small">${played ? `${ordinal(position(game, c.id))} · ` : ''}Rating ${avgRating(c.players)}</span></div>`;
   return `<section class="panel versus">${team(h)}<div class="vs">vs</div>${team(a)}</section>`;
 }
@@ -170,6 +174,7 @@ function buildLive() {
   for (let i = 0; i < pm.steps; i++) { applyChanges(i); match.next(); }
   applyChanges(pm.steps);
   live = {
+    arena: homeClub.arena.name, crowd: pm.crowd ?? homeClub.arena.capacity,
     match, userSide: pm.userSide, steps: pm.steps, shown: 0, restoreTo: pm.shown,
     queue: match.events.slice(pm.shown), timer: null, applied: false,
     paused: false, waiting: false
@@ -192,14 +197,17 @@ export function screenMatch() {
   return `
     <div class="match-screen">
       <header class="scoreboard">
-        <div class="sb-team">${shirt(kitColor(m.home.kit))}<span>${esc(m.home.name)}</span></div>
+        <div class="sb-team">${crestHTML(m.home.name, 48)}<span>${esc(m.home.name)}</span></div>
         <div class="sb-mid"><div class="sb-score" id="sb-score">${m.home.score} - ${m.away.score}</div><div class="sb-min" id="sb-min">0'</div></div>
-        <div class="sb-team">${shirt(kitColor(m.away.kit))}<span>${esc(m.away.name)}</span></div>
+        <div class="sb-team">${crestHTML(m.away.name, 48)}<span>${esc(m.away.name)}</span></div>
       </header>
       <div class="match-body">
         <aside class="lineup" id="lineup-home"></aside>
         <div class="match-center">
-          <div class="highlight" id="highlight"></div>
+          <div class="stage-wrap">
+            <canvas id="stage" width="344" height="192"></canvas>
+            <div class="highlight" id="highlight"></div>
+          </div>
           <ol class="feed" id="feed"></ol>
         </div>
         <aside class="lineup" id="lineup-away"></aside>
@@ -255,12 +263,9 @@ function renderEvent(e) {
 function showHighlight(e) {
   const box = document.getElementById('highlight');
   if (!box) return;
-  const gore = ctx.settings.gore && (e.kind === 'injury' || e.kind === 'death');
   box.innerHTML = `<div class="hl ${e.kind}" data-act="match-continue" style="--kit:${e.team ? kitFor(e.team) : '#d9a441'}">
-    ${gore ? '<div class="blood"></div>' : ''}
     <div class="hl-title">${HIGHLIGHT_TITLES[e.kind] || ''}</div>
     ${e.team ? `<div class="hl-team">${teamChip(e.team)}</div>` : ''}
-    <div class="hl-text">${ctx.esc(e.text)}</div>
     <div class="hl-hint muted small">Tap to continue</div></div>`;
   box.classList.add('show');
 }
@@ -278,7 +283,10 @@ function showHalftime() {
 }
 
 function hideHighlight() {
-  document.getElementById('highlight')?.classList.remove('show');
+  const box = document.getElementById('highlight');
+  if (!box) return;
+  box.classList.remove('show');
+  box.innerHTML = '';
 }
 
 function delayFor(e) {
@@ -308,6 +316,7 @@ function step() {
   if (!e) { schedule(50); return; }
   hideHighlight();
   showEvent(e);
+  live.stage?.show(e);
   if (e.type === 'halftime') {
     live.waiting = true;
     showHalftime();
@@ -359,22 +368,39 @@ function drawLineups() {
     if (!box) continue;
     const t = m[side];
     const rows = live.lineups[side].map(r => `<li class="${r.off || r.red || r.dead ? 'gone' : ''}">
-      <span class="role">${r.role}</span><span class="lname">${ctx.esc(r.name)}</span>
-      <span class="lmarks">${r.on ? '<span class="kbadge">IN</span>' : ''}${r.goals ? `<span class="kbadge goal">G${r.goals > 1 ? r.goals : ''}</span>` : ''}${r.yellow && !r.red ? '<span class="kbadge yellow">Y</span>' : ''}${r.red ? '<span class="kbadge red">R</span>' : ''}${r.dead ? '<span class="kbadge death">X</span>' : r.injured ? '<span class="kbadge injury">+</span>' : ''}${r.off && !r.red ? '<span class="kbadge">OUT</span>' : ''}</span></li>`).join('');
+      <span class="role">${r.role}</span>${live.lineups[side].byId[r.id] ? faceHTML(live.lineups[side].byId[r.id], 32) : ''}<span class="lname">${ctx.esc(r.name)}</span>
+      <span class="lmarks">${r.on ? evIcon('in') : ''}${r.goals ? evIcon('goal', r.goals) : ''}${r.yellow && !r.red ? evIcon('yellow') : ''}${r.red ? evIcon('red') : ''}${r.dead ? evIcon('death') : r.injured ? evIcon('injury') : ''}${r.off && !r.red ? evIcon('out') : ''}</span></li>`).join('');
     box.style.setProperty('--kit', kitFor(side));
     box.innerHTML = `<h3>${teamChip(side)}</h3><p class="muted small">${t.tactics.formation} · ${t.tactics.mentality} · ${t.tactics.aggression}</p><ul>${rows}</ul>`;
   }
 }
 
 // Draw what has already happened (when coming back to the match), then carry on.
+function startStage() {
+  live.stage?.stop();
+  const cv = document.getElementById('stage');
+  if (!cv) return;
+  const m = live.match;
+  live.stage = new Stage(cv, {
+    home: { kit: kitFor('home'), players: m.home.players },
+    away: { kit: kitFor('away'), players: m.away.players },
+    pitch: pitchFor(live.arena),
+    crowd: live.crowd,
+    gore: ctx.settings.gore,
+    seed: ctx.game.pendingMatch?.seed || 1
+  });
+}
+
 function startLoop() {
   if (!live || live.applied) return;
+  startStage();
   resetLineups();
   const shown = live.restoreTo ?? live.shown;
   live.restoreTo = null;
   const seen = live.match.events.slice(0, shown);
   for (const e of seen) renderEvent(e);
   live.shown = shown;
+  if (seen.length) live.stage?.show(seen[seen.length - 1]);
   if (seen.length && seen[seen.length - 1].type === 'halftime' && !live.queue.length) {
     live.waiting = true;
   }
@@ -415,6 +441,8 @@ export function skipMatch() {
   live.queue = [];
   for (const e of live.match.events.slice(live.shown)) renderEvent(e);
   live.shown = live.match.events.length;
+  const evs = live.match.events;
+  live.stage?.show(evs[evs.length - 1]);
   hideHighlight();
   finishUi();
 }
@@ -433,7 +461,7 @@ function finishUi() {
 
 // Leaving the match screen: stop the clock. The match waits for you.
 export function leaveMatch() {
-  if (live) { clearTimeout(live.timer); live.timer = null; }
+  if (live) { clearTimeout(live.timer); live.timer = null; live.stage?.stop(); }
 }
 
 export function finishInBackground() {
@@ -512,9 +540,9 @@ export function screenReport() {
     <h1>Match Report</h1>
     <p class="muted small">${esc(game.league?.name || '')}, round ${rep.round || '-'}${rep.crowd ? ` · ${rep.crowd} spectators` : ''}</p>
     <section class="panel versus">
-      <div class="vs-team">${shirt(kitColor(rep.homeKit))}<strong>${esc(rep.home)}</strong></div>
+      <div class="vs-team">${crestHTML(rep.home, 96)}<strong>${esc(rep.home)}</strong></div>
       <div class="vs big">${rep.score[0]} - ${rep.score[1]}</div>
-      <div class="vs-team">${shirt(kitColor(rep.awayKit))}<strong>${esc(rep.away)}</strong></div>
+      <div class="vs-team">${crestHTML(rep.away, 96)}<strong>${esc(rep.away)}</strong></div>
     </section>
     ${rep.abandoned ? `<p class="center injured">Match abandoned. ${rep.abandoned === 'home' ? esc(rep.home) : esc(rep.away)} had fewer than seven players left.</p>` : ''}
     <section class="panel">
@@ -524,7 +552,7 @@ export function screenReport() {
     <div class="report-grid">
     <section class="panel">
       <h2>Key moments</h2>
-      ${rep.key.length ? `<ul class="key">${rep.key.map(e => `<li><span class="kbadge ${e.kind}">${icon(e.kind)}</span><span class="ev-min">${e.min}'</span><span class="ev-body">${e.team ? `<span class="ev-team" style="background:${kitColor(e.team === 'home' ? rep.homeKit : rep.awayKit)};color:${inkOn(kitColor(e.team === 'home' ? rep.homeKit : rep.awayKit))}">${esc(e.team === 'home' ? rep.home : rep.away)}</span>` : ''}<span>${esc(e.text)}</span></span></li>`).join('')}</ul>` : '<p class="muted">A dull affair. Nothing worth singing about.</p>'}
+      ${rep.key.length ? `<ul class="key">${rep.key.map(e => `<li>${evIcon(e.kind === 'abandoned' ? 'abandoned' : e.kind)}<span class="ev-min">${e.min}'</span><span class="ev-body">${e.team ? `<span class="ev-team" style="background:${kitColor(e.team === 'home' ? rep.homeKit : rep.awayKit)};color:${inkOn(kitColor(e.team === 'home' ? rep.homeKit : rep.awayKit))}">${esc(e.team === 'home' ? rep.home : rep.away)}</span>` : ''}<span>${esc(e.text)}</span></span></li>`).join('')}</ul>` : '<p class="muted">A dull affair. Nothing worth singing about.</p>'}
     </section>
     <section class="panel">
       <h2>Your players</h2>
@@ -532,10 +560,10 @@ export function screenReport() {
         <thead><tr><th>Pos</th><th>Name</th><th></th><th>Rating</th></tr></thead>
         <tbody>${rep.mine.sort((a, b) => b.rating - a.rating).map(s => `<tr>
           <td class="muted">${s.role}</td><td>${esc(s.name)}</td>
-          <td class="small">${s.goals ? `<span class="kbadge goal">G${s.goals > 1 ? s.goals : ''}</span>` : ''}${s.yellow && !s.sentOff ? '<span class="kbadge yellow">Y</span>' : ''}${s.sentOff ? '<span class="kbadge red">R</span>' : ''}${s.dead ? '<span class="kbadge death">X</span>' : s.injury ? '<span class="kbadge injury">+</span>' : ''}</td>
+          <td class="small marks">${s.goals ? evIcon('goal', s.goals) : ''}${s.yellow && !s.sentOff ? evIcon('yellow') : ''}${s.sentOff ? evIcon('red') : ''}${s.dead ? evIcon('death') : s.injury ? evIcon('injury') : ''}</td>
           <td class="rating ${s.rating >= 7 ? 'hi' : s.rating < 5.5 ? 'lo' : ''}">${s.rating.toFixed(1)}</td></tr>`).join('')}</tbody>
       </table>
-      <p class="small muted">G goal, Y yellow card, R red card, + injury, X dead.</p>
+      <p class="small muted legend">${evIcon('goal')} goal ${evIcon('yellow')} yellow card ${evIcon('red')} red card ${evIcon('injury')} injury ${evIcon('death')} dead</p>
     </section>
     </div>
     ${rep.others?.length ? `<section class="panel">

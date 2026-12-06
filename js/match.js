@@ -105,7 +105,7 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
     if (settings.gore && text[`${key}_gore`]) k = `${key}_gore`;
     let line = pick(text[k]);
     for (const [name, val] of Object.entries(vars)) line = line.split(`{${name}}`).join(val);
-    events.push({ min, text: line, type: key, score: [home.score, away.score], ...extra });
+    events.push({ min, text: line, type: key, score: [home.score, away.score], vars, ...extra });
   }
 
   function roll(s, k, min) {

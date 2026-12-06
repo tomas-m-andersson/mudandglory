@@ -584,3 +584,73 @@ p { margin: 0 0 10px; }
 .ledger td:last-child { text-align: right; white-space: nowrap; }
 .ledger .neg { color: #e0675e; }
 .ledger .pos { color: #9fd36a; }
+
+/* ---------- Pixel art ---------- */
+.px { display: inline-block; flex: none; background-repeat: no-repeat; image-rendering: pixelated; vertical-align: middle; }
+.px.smooth { image-rendering: auto; }
+.sprite { image-rendering: pixelated; flex: none; }
+.face { border: 2px solid var(--edge); background-color: var(--bg); }
+.crest { filter: drop-shadow(2px 2px 0 #0e0b08); }
+
+.title-bg {
+  position: fixed; inset: 0; z-index: 0;
+  background: linear-gradient(rgba(28, 22, 16, 0.35), rgba(28, 22, 16, 0.85)), url(../assets/ui/title.png) center / cover no-repeat;
+  image-rendering: pixelated;
+}
+.logo .emblem { margin: 0 auto 10px; display: block; }
+
+.banner {
+  height: 160px; margin: -20px -16px 20px; position: relative;
+  background-size: cover; background-position: center; image-rendering: pixelated;
+  border-bottom: var(--px) solid var(--edge);
+}
+.banner span {
+  position: absolute; left: 16px; bottom: 12px; font-size: 26px; color: var(--gold);
+  text-shadow: var(--px) var(--px) 0 #0e0b08;
+}
+.banner.small-banner { height: 120px; margin: 0 0 12px; border: var(--px) solid var(--edge); }
+.banner.small-banner span { font-size: 20px; }
+@media (min-width: 1000px) {
+  .banner { height: 260px; margin: -28px -40px 24px; background-position: center 60%; }
+  .banner span { left: 40px; font-size: 34px; }
+  .banner.small-banner { height: 200px; margin: 0 0 14px; }
+}
+.arena-pic { height: 140px; background-size: cover; background-position: center; image-rendering: pixelated; border: 2px solid var(--edge); margin-bottom: 12px; }
+
+.news-head { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+.news-head h2 { margin-bottom: 2px; }
+.news-head .portrait { border: 2px solid var(--edge); }
+.season-over { display: flex; gap: 16px; align-items: flex-start; }
+
+.club .crest { width: 40px; height: 40px; }
+.gold .icon { margin-right: -2px; }
+.prow .face { width: 48px; height: 48px; }
+.player-head { flex-wrap: wrap; }
+.player-head .face { border-width: 3px; }
+.player-ovr { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.prospect-head .face { flex: none; }
+.lrow .face, .lineup .face { border-width: 1px; }
+.ltable td.lclub .crest { flex: none; }
+.chip .crest { margin-top: 0; }
+
+.ico { display: none; }
+
+/* Match stage */
+.stage-wrap { position: relative; flex: none; display: flex; justify-content: center; background: #0e0b08; border-bottom: var(--px) solid var(--edge); }
+#stage { display: block; width: 100%; height: auto; max-height: 34vh; aspect-ratio: 344 / 192; object-fit: contain; image-rendering: pixelated; }
+.stage-wrap .highlight { position: absolute; left: 0; right: 0; top: 8px; height: auto; }
+.stage-wrap .highlight .hl { position: static; margin: 0 auto; width: fit-content; max-width: 92%; padding: 10px 22px; background: rgba(18, 14, 10, 0.82); }
+.stage-wrap .hl-title { font-size: 26px; margin-bottom: 4px; }
+.stage-wrap .hl-hint { margin-top: 4px; }
+.stage-wrap .hl.break { padding: 14px 22px; }
+@media (min-width: 1000px) {
+  #stage { max-height: 46vh; }
+  .stage-wrap { border: var(--px) solid var(--edge); margin-top: 14px; }
+  .stage-wrap .hl-title { font-size: 40px; }
+}
+
+.title-screen { position: relative; z-index: 1; }
+a { color: var(--gold); }
+.lmarks .icon, .marks .icon { margin-left: 2px; }
+.legend .icon { margin: 0 2px 0 8px; }
+.key li > .icon { margin-top: 2px; }

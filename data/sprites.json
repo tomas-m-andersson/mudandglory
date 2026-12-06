@@ -1,0 +1,431 @@
+{
+ "_about": "Which cell (0-63, left to right, top to bottom) in each 8x8 sheet shows which pose. Cells are 32x32.",
+ "players": {
+  "human_a": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 25,
+   "tackle": 33,
+   "fall": 41,
+   "hurt": 46,
+   "celebrate": 48,
+   "dive": 59,
+   "catch": 61
+  },
+  "human_b": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 24,
+   "tackle": 31,
+   "fall": 40,
+   "hurt": 47,
+   "celebrate": 49,
+   "dive": 59,
+   "catch": 60
+  },
+  "human_c": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 26,
+   "tackle": 32,
+   "fall": 40,
+   "hurt": 48,
+   "celebrate": 61,
+   "dive": 58,
+   "catch": 59
+  },
+  "dwarf_a": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 26,
+   "tackle": 32,
+   "fall": 40,
+   "hurt": 46,
+   "celebrate": 48,
+   "dive": 59,
+   "catch": 61
+  },
+  "dwarf_b": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 24,
+   "tackle": 32,
+   "fall": 40,
+   "hurt": 42,
+   "celebrate": 48,
+   "dive": 58,
+   "catch": 60
+  },
+  "elf_a": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 24,
+   "tackle": 37,
+   "fall": 42,
+   "hurt": 47,
+   "celebrate": 56,
+   "dive": 44,
+   "catch": 0
+  },
+  "elf_b": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 27,
+   "tackle": 40,
+   "fall": 45,
+   "hurt": 51,
+   "celebrate": 53,
+   "dive": 46,
+   "catch": 0
+  },
+  "goblin_a": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 26,
+   "tackle": 32,
+   "fall": 38,
+   "hurt": 46,
+   "celebrate": 57,
+   "dive": 38,
+   "catch": 0
+  },
+  "goblin_b": {
+   "idle": 0,
+   "run": [
+    16,
+    17,
+    18,
+    19
+   ],
+   "kick": 35,
+   "tackle": 45,
+   "fall": 49,
+   "hurt": 52,
+   "celebrate": 56,
+   "dive": 49,
+   "catch": 0
+  },
+  "golem_a": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    14,
+    15
+   ],
+   "kick": 18,
+   "tackle": 35,
+   "fall": 42,
+   "hurt": 45,
+   "celebrate": 49,
+   "dive": 58,
+   "catch": 60
+  },
+  "golem_b": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    12,
+    13
+   ],
+   "kick": 25,
+   "tackle": 32,
+   "fall": 40,
+   "hurt": 41,
+   "celebrate": 48,
+   "dive": 58,
+   "catch": 60
+  },
+  "halfling_a": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 24,
+   "tackle": 44,
+   "fall": 49,
+   "hurt": 53,
+   "celebrate": 56,
+   "dive": 49,
+   "catch": 0
+  },
+  "halfling_b": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 25,
+   "tackle": 40,
+   "fall": 49,
+   "hurt": 54,
+   "celebrate": 63,
+   "dive": 49,
+   "catch": 0
+  },
+  "orc_a": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 26,
+   "tackle": 32,
+   "fall": 42,
+   "hurt": 46,
+   "celebrate": 48,
+   "dive": 59,
+   "catch": 62
+  },
+  "orc_b": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 26,
+   "tackle": 32,
+   "fall": 42,
+   "hurt": 46,
+   "celebrate": 48,
+   "dive": 42,
+   "catch": 0
+  },
+  "troll_a": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 17,
+   "tackle": 27,
+   "fall": 31,
+   "hurt": 36,
+   "celebrate": 56,
+   "dive": 51,
+   "catch": 53
+  },
+  "troll_b": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 27,
+   "tackle": 32,
+   "fall": 41,
+   "hurt": 44,
+   "celebrate": 48,
+   "dive": 58,
+   "catch": 60
+  }
+ },
+ "referee": {
+  "idle": 0,
+  "run": [
+   8,
+   9,
+   10,
+   11
+  ],
+  "whistle": 21,
+  "yellow": 26,
+  "red": 28,
+  "point": 32,
+  "scared": 56
+ },
+ "faces": {
+  "human": {
+   "a": "a",
+   "b": "b",
+   "c": "c"
+  },
+  "dwarf": {
+   "a": "a",
+   "b": "b",
+   "c": "b"
+  }
+ },
+ "icons": {
+  "match": {
+   "goal": 1,
+   "yellow": 3,
+   "red": 6,
+   "injury": 24,
+   "death": 27,
+   "in": 17,
+   "out": 19,
+   "sub": 20,
+   "whistle": 13,
+   "save": 40,
+   "freekick": 52,
+   "chance": 50,
+   "halftime": 55,
+   "crowd": 32,
+   "stretcher": 28,
+   "tactics": 21,
+   "shirt": 23,
+   "abandoned": 62
+  },
+  "menu": {
+   "hub": 1,
+   "training": 24,
+   "recruit": 29,
+   "league": 11,
+   "calendar": 14,
+   "club": 34,
+   "settings": 16,
+   "menu": 20,
+   "more": 12,
+   "news": 40,
+   "gold": 44,
+   "contract": 48,
+   "morale": 52,
+   "condition": 57,
+   "level": 61,
+   "arena": 36
+  },
+  "races": {
+   "human": 0,
+   "dwarf": 2,
+   "elf": 4,
+   "halfling": 6,
+   "orc": 8,
+   "goblin": 10,
+   "troll": 12,
+   "golem": 14,
+   "gnome": 16,
+   "hobgoblin": 18,
+   "kobold": 20,
+   "gnoll": 22,
+   "lizardfolk": 24,
+   "minotaur": 26,
+   "centaur": 28,
+   "ogre": 30
+  }
+ },
+ "items": {
+  "yellow": 0,
+  "red": 4,
+  "whistle": 8,
+  "stretcher": 12,
+  "coffin": 16,
+  "cabbage": 24,
+  "ale": 28,
+  "tooth": 32,
+  "boot": 40,
+  "bucket": 52
+ },
+ "ball": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "blood": {
+  "drops": [
+   4,
+   5,
+   6,
+   7
+  ],
+  "splat": [
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15
+  ],
+  "spray": [
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23
+  ],
+  "pool": [
+   36,
+   37,
+   38,
+   39
+  ]
+ },
+ "arenas": {
+  "Mud Field": "mud_field",
+  "Fenced Meadow": "fenced_meadow",
+  "Field": "mud_field",
+  "Meadow": "fenced_meadow",
+  "Paddock": "paddock",
+  "Green": "village_green",
+  "Common": "common",
+  "Pasture": "pasture"
+ },
+ "appIcon": 1,
+ "emblem": 0,
+ "chairman": 0,
+ "trophy": 0
+}
