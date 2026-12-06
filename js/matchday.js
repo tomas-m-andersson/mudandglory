@@ -217,7 +217,7 @@ export function screenMatch() {
         ${seg('mentality', MENTALITIES, t.mentality)}
         ${seg('aggression', AGGRESSIONS, t.aggression)}
         <div class="row-buttons">
-          <button class="btn small-btn" data-act="match-pause" id="pause-btn">${live.paused ? 'Resume' : 'Pause'}</button>
+          <button class="btn small-btn ${live.paused ? 'paused' : ''}" data-act="match-pause" id="pause-btn">${live.paused ? 'Resume' : 'Pause'}</button>
           <button class="btn small-btn" data-act="match-speed" id="speed-btn">Speed: ${ctx.settings.speed}</button>
           <button class="btn small-btn" data-act="match-stats">Stats</button>
           <button class="btn small-btn" data-act="match-skip">Skip to end</button>
@@ -454,7 +454,7 @@ export function togglePause() {
   if (!live || live.applied) return;
   live.paused = !live.paused;
   const b = document.getElementById('pause-btn');
-  if (b) b.textContent = live.paused ? 'Resume' : 'Pause';
+  if (b) { b.textContent = live.paused ? 'Resume' : 'Pause'; b.classList.toggle('paused', live.paused); }
   if (live.paused) { clearTimeout(live.timer); live.timer = null; }
   else if (!live.waiting) schedule(300);
 }

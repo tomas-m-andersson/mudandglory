@@ -7,7 +7,7 @@ import { ARENAS, SQUAD_MAX, SQUAD_MIN, TICKET, ALE, SPONSOR, TAVERN_COST, PRIZES
 import { topUpSquad, createLeague, startNewSeason, userFixture, table, ROUNDS, ordinal, hasPlayed, awayKit, club as getClub, fixtureDate, seasonStart, seasonEnd, addDays, weekday, dayLabel, MONTHS, WEEKDAYS } from './league.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.7.0';
+const VERSION = '0.8.0';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
