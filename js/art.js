@@ -153,6 +153,8 @@ export function pitchFor(arenaName) {
   return SP.arenas[arenaName] || SP.arenas[words[words.length - 1]] || 'mud_field';
 }
 
+const GOAL_X = 248; // left edge of the goal frame in the *_goal pitch pictures
+
 export class Stage {
   constructor(canvas, { home, away, pitch, crowd, gore, seed }) {
     this.cv = canvas;
@@ -273,7 +275,20 @@ export class Stage {
     this.cell('assets/fx/blood.png', list[i % list.length], x, y, { scale });
   }
 
+  // Goal scenes are drawn with the goal on the right. When the away team attacks, the whole
+  // picture is mirrored so each team always attacks its own end and keeps its own keeper.
   draw() {
+    const c = this.ctx, sc = this.scene;
+    const goalView = ['goal', 'save', 'miss'].includes(sc.kind);
+    const attacker = sc.kind === 'save' ? (sc.side === 'home' ? 'away' : 'home') : sc.side;
+    const mirror = goalView && attacker === 'away';
+    c.save();
+    if (mirror) { c.translate(W, 0); c.scale(-1, 1); }
+    this.drawScene();
+    c.restore();
+  }
+
+  drawScene() {
     const c = this.ctx;
     const sc = this.scene;
     const now = performance.now();
@@ -287,7 +302,9 @@ export class Stage {
     const cheer = sc.kind === 'goal' && t > 0.6;
     for (const p of this.crowd) {
       const bob = cheer ? Math.abs(Math.sin(now / 90 + p.phase)) * 4 : Math.abs(Math.sin(now / 900 + p.phase)) * 0.6;
-      this.cell(`assets/crowd/crowd_${p.sheet}.png`, p.cell, p.x, p.y - bob, { scale: 0.75 });
+      // In the goal view the goal and its net fill the right side: keep the crowd left of it.
+      const x = goalView ? 6 + (p.x - 6) * (GOAL_X - 18) / (W - 12) : p.x;
+      this.cell(`assets/crowd/crowd_${p.sheet}.png`, p.cell, x, p.y - bob, { scale: 0.75 });
     }
 
     const ease = (a, b, k) => a + (b - a) * Math.max(0, Math.min(1, k));
