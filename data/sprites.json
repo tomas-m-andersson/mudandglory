@@ -272,6 +272,278 @@
    "celebrate": 48,
    "dive": 58,
    "catch": 60
+  },
+  "gnome_a": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 26,
+   "tackle": 45,
+   "fall": 46,
+   "hurt": 52,
+   "celebrate": 56,
+   "dive": 47,
+   "catch": 0
+  },
+  "gnome_b": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 25,
+   "tackle": 42,
+   "fall": 43,
+   "hurt": 48,
+   "celebrate": 57,
+   "dive": 42,
+   "catch": 0
+  },
+  "hobgoblin_a": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    12
+   ],
+   "kick": 25,
+   "tackle": 35,
+   "fall": 42,
+   "hurt": 45,
+   "celebrate": 59,
+   "dive": 51,
+   "catch": 54
+  },
+  "hobgoblin_b": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 24,
+   "tackle": 40,
+   "fall": 52,
+   "hurt": 53,
+   "celebrate": 56,
+   "dive": 50,
+   "catch": 63
+  },
+  "kobold_a": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 46,
+   "tackle": 50,
+   "fall": 51,
+   "hurt": 54,
+   "celebrate": 58,
+   "dive": 50,
+   "catch": 0
+  },
+  "kobold_b": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 34,
+   "tackle": 44,
+   "fall": 52,
+   "hurt": 54,
+   "celebrate": 61,
+   "dive": 45,
+   "catch": 0
+  },
+  "kobold_c": {
+   "idle": 0,
+   "run": [
+    24,
+    25,
+    26,
+    27
+   ],
+   "kick": 44,
+   "tackle": 52,
+   "fall": 55,
+   "hurt": 57,
+   "celebrate": 60,
+   "dive": 55,
+   "catch": 0
+  },
+  "gnoll_a": {
+   "idle": 0,
+   "run": [
+    16,
+    17,
+    18,
+    19
+   ],
+   "kick": 43,
+   "tackle": 48,
+   "fall": 57,
+   "hurt": 58,
+   "celebrate": 61,
+   "dive": 48,
+   "catch": 0
+  },
+  "gnoll_b": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 28,
+   "tackle": 32,
+   "fall": 41,
+   "hurt": 44,
+   "celebrate": 56,
+   "dive": 32,
+   "catch": 0
+  },
+  "lizardfolk_a": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 21,
+   "tackle": 33,
+   "fall": 41,
+   "hurt": 43,
+   "celebrate": 49,
+   "dive": 59,
+   "catch": 31
+  },
+  "lizardfolk_b": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 27,
+   "tackle": 32,
+   "fall": 38,
+   "hurt": 40,
+   "celebrate": 48,
+   "dive": 57,
+   "catch": 59
+  },
+  "minotaur_a": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 26,
+   "tackle": 39,
+   "fall": 43,
+   "hurt": 46,
+   "celebrate": 48,
+   "dive": 42,
+   "catch": 0
+  },
+  "minotaur_b": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 37,
+   "tackle": 45,
+   "fall": 50,
+   "hurt": 52,
+   "celebrate": 56,
+   "dive": 49,
+   "catch": 0
+  },
+  "centaur_a": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 28,
+   "tackle": 41,
+   "fall": 54,
+   "hurt": 55,
+   "celebrate": 61,
+   "dive": 41,
+   "catch": 0
+  },
+  "centaur_b": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 29,
+   "tackle": 42,
+   "fall": 51,
+   "hurt": 54,
+   "celebrate": 58,
+   "dive": 50,
+   "catch": 0
+  },
+  "ogre_a": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 26,
+   "tackle": 35,
+   "fall": 41,
+   "hurt": 45,
+   "celebrate": 49,
+   "dive": 58,
+   "catch": 60
+  },
+  "ogre_b": {
+   "idle": 0,
+   "run": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "kick": 29,
+   "tackle": 39,
+   "fall": 42,
+   "hurt": 44,
+   "celebrate": 50,
+   "dive": 60,
+   "catch": 63
   }
  },
  "referee": {
@@ -298,6 +570,11 @@
    "a": "a",
    "b": "b",
    "c": "b"
+  },
+  "kobold": {
+   "a": "a",
+   "b": "b",
+   "c": "c"
   }
  },
  "icons": {
@@ -422,7 +699,13 @@
   "Paddock": "paddock",
   "Green": "village_green",
   "Common": "common",
-  "Pasture": "pasture"
+  "Pasture": "pasture",
+  "Timber Stands": "timber_stands",
+  "Stone Arena": "stone_arena",
+  "Arcane Colosseum": "arcane_colosseum",
+  "Stands": "timber_stands",
+  "Arena": "stone_arena",
+  "Colosseum": "arcane_colosseum"
  },
  "appIcon": 1,
  "emblem": 0,

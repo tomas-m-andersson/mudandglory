@@ -33,7 +33,7 @@ function hash(str) {
   return h >>> 0;
 }
 
-const FACE_SHEETS = { human: ['a', 'b', 'c'], dwarf: ['a', 'b', 'c'] };
+const FACE_SHEETS = { human: ['a', 'b', 'c'], dwarf: ['a', 'b', 'c'], kobold: ['a', 'b', 'c'] };
 
 // The same player always gets the same look (it comes from his name), so nothing needs saving.
 export function look(p) {
