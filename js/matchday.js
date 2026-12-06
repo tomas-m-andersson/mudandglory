@@ -7,8 +7,8 @@ import { Stage, pitchFor, faceHTML, crestHTML, iconHTML } from './art.js';
 const evIcon = (key, n = 1) => Array.from({ length: Math.max(1, n) }, () => iconHTML('match', key, 20, key)).join('');
 import { trainClub, trainAiClub, DEFAULT_TRAINING } from './training.js';
 import { attendance, weeklyFinances, checkConstruction, seasonPrize } from './club.js';
-import { createMatch, pickLineup, summary, FORMATIONS, MENTALITIES, AGGRESSIONS, TEMPOS } from './match.js';
-import { club, userFixture, applySquad, playOtherMatches, advanceRound, position, hasPlayed, awayKit, ROUNDS, ordinal, fixtureDate, dayLabel } from './league.js';
+import { createMatch, pickLineup, summary, matchStats, STAT_ROWS, FORMATIONS, MENTALITIES, AGGRESSIONS, TEMPOS } from './match.js';
+import { addTeamStats, club, userFixture, applySquad, playOtherMatches, advanceRound, position, hasPlayed, awayKit, ROUNDS, ordinal, fixtureDate, dayLabel } from './league.js';
 
 // Reading time per line: a base plus time per character, so long lines stay longer.
 const LINE_BASE = { slow: 3500, normal: 1800, fast: 900 };
@@ -208,6 +208,7 @@ export function screenMatch() {
             <canvas id="stage" width="344" height="192"></canvas>
             <div class="highlight" id="highlight"></div>
           </div>
+          <div class="live-stats" id="live-stats" hidden></div>
           <ol class="feed" id="feed"></ol>
         </div>
         <aside class="lineup" id="lineup-away"></aside>
@@ -218,6 +219,7 @@ export function screenMatch() {
         <div class="row-buttons">
           <button class="btn small-btn" data-act="match-pause" id="pause-btn">${live.paused ? 'Resume' : 'Pause'}</button>
           <button class="btn small-btn" data-act="match-speed" id="speed-btn">Speed: ${ctx.settings.speed}</button>
+          <button class="btn small-btn" data-act="match-stats">Stats</button>
           <button class="btn small-btn" data-act="match-skip">Skip to end</button>
         </div>
       </footer>
@@ -255,6 +257,7 @@ function renderEvent(e) {
   li.innerHTML = `<span class="ev-min">${e.min}'</span><span class="ev-body">${e.team ? teamChip(e.team) : ''}<span>${ctx.esc(e.text)}</span></span>`;
   feed.prepend(li);
   trackLineup(e);
+  drawLiveStats();
   document.getElementById('sb-score').textContent = `${e.score[0]} - ${e.score[1]}`;
   document.getElementById('sb-min').textContent = `${e.min}'`;
   return true;
@@ -270,6 +273,23 @@ function showHighlight(e) {
   box.classList.add('show');
 }
 
+// Home vs away statistics, with a bar showing who is ahead.
+export function statTable(st, home, away, keys = null) {
+  const { esc } = ctx;
+  const rows = STAT_ROWS.filter(([k]) => !keys || keys.includes(k));
+  return `<div class="stat-table">
+    <div class="st-head"><span>${esc(home)}</span><span></span><span>${esc(away)}</span></div>
+    ${rows.map(([k, label, unit = '']) => {
+      const h = st.home[k] || 0, a = st.away[k] || 0;
+      const share = h + a ? Math.round(100 * h / (h + a)) : 50;
+      return `<div class="st-row"><span class="st-h">${h}${unit}</span><span class="st-label">${label}</span><span class="st-a">${a}${unit}</span>
+        <span class="st-bar"><span style="width:${share}%"></span></span></div>`;
+    }).join('')}
+  </div>`;
+}
+
+const HALF_KEYS = ['possession', 'shots', 'onTarget', 'corners', 'fouls', 'yellow', 'red'];
+
 function showHalftime() {
   const box = document.getElementById('highlight');
   if (!box) return;
@@ -277,9 +297,23 @@ function showHalftime() {
   box.innerHTML = `<div class="hl break interactive">
     <div class="hl-title">HALF-TIME</div>
     <div class="hl-text">${ctx.esc(m.home.name)} ${m.home.score} - ${m.away.score} ${ctx.esc(m.away.name)}</div>
+    ${statTable(matchStats(m.events, live.shown), m.home.name, m.away.name, HALF_KEYS)}
     <p class="small muted">Change mentality or aggression below if you want, then send them back out.</p>
     <button class="btn primary" data-act="match-continue">Start second half</button></div>`;
   box.classList.add('show');
+}
+
+// The Stats button: live statistics, counted only from what has been shown.
+export function toggleLiveStats() {
+  const box = document.getElementById('live-stats');
+  if (!box || !live) return;
+  box.hidden = !box.hidden;
+  if (!box.hidden) drawLiveStats();
+}
+function drawLiveStats() {
+  const box = document.getElementById('live-stats');
+  if (!box || box.hidden) return;
+  box.innerHTML = `<div class="panel">${statTable(matchStats(live.match.events, live.shown), live.match.home.name, live.match.away.name)}</div>`;
 }
 
 function hideHighlight() {
@@ -487,8 +521,11 @@ function applyResult() {
   const withPotm = side => sum.players.filter(s => s.side === side).map(s => ({ ...s, potm: s.id === sum.potm }));
 
   const mg = sum.score[us === 'home' ? 0 : 1], tg = sum.score[us === 'home' ? 1 : 0];
-  const news = applySquad(game, data, me, withPotm(us), opp.name, r, mg > tg ? 'W' : mg < tg ? 'L' : 'D');
-  applySquad(game, data, opp, withPotm(them), me.name, r, tg > mg ? 'W' : tg < mg ? 'L' : 'D');
+  const news = applySquad(game, data, me, withPotm(us), opp.name, r, mg > tg ? 'W' : mg < tg ? 'L' : 'D', tg);
+  applySquad(game, data, opp, withPotm(them), me.name, r, tg > mg ? 'W' : tg < mg ? 'L' : 'D', mg);
+  const ms = matchStats(m.events);
+  addTeamStats(game, us === 'home' ? 'user' : opp.id, ms.home);
+  addTeamStats(game, us === 'home' ? opp.id : 'user', ms.away);
 
   const l = game.league;
   const fx = l.fixtures[l.round].find(f => f.h === 'user' || f.a === 'user');
@@ -504,7 +541,9 @@ function applyResult() {
     score: sum.score,
     potm: playerName(sum.potm),
     potmSide: sum.players.find(x => x.id === sum.potm)?.side,
-    mine: sum.players.filter(s => s.side === us && (s.minutes > 0 || s.dead)).map(s => ({ name: s.name, role: s.role, rating: s.rating, goals: s.goals, yellow: s.yellow, sentOff: s.sentOff, injury: s.injury, dead: s.dead })),
+    mine: sum.players.filter(s => s.side === us && (s.minutes > 0 || s.dead)).map(s => ({ name: s.name, role: s.role, rating: s.rating, goals: s.goals, yellow: s.yellow, sentOff: s.sentOff, injury: s.injury, dead: s.dead, minutes: s.minutes, shots: s.shots, onTarget: s.onTarget, tackles: s.tackles, fouls: s.fouls, saves: s.saves })),
+    stats: matchStats(m.events),
+    htStats: matchStats(m.events, m.events.findIndex(e => e.type === 'halftime') + 1),
     abandoned: sum.abandoned,
     key: m.events.filter(e => ['goal', 'red', 'injury', 'death', 'abandoned'].includes(e.kind) || e.type === 'yellow').map(e => ({ min: e.min, text: e.text, kind: e.kind || e.type, team: e.team })),
     others: others.map(x => ({ h: club(game, x.h).name, a: club(game, x.a).name, hs: x.hs, as: x.as }))
@@ -531,6 +570,9 @@ function applyResult() {
 
 // ---------- report ----------
 
+let reportHalf = false;
+export function setReportHalf(v) { reportHalf = v; }
+
 export function screenReport() {
   const { game, esc, shirt, kitColor } = ctx;
   const rep = game.lastReport;
@@ -549,6 +591,11 @@ export function screenReport() {
       <h2>Player of the Match</h2>
       <p>${esc(rep.potm)} <span class="muted small">(${rep.potmSide === 'home' ? esc(rep.home) : esc(rep.away)})</span></p>
     </section>
+    ${rep.stats ? `<section class="panel">
+      <div class="cal-top"><h2>Match statistics</h2>
+        <div class="seg tabs small-seg"><button class="${reportHalf ? '' : 'on'}" data-act="report-half" data-v="0">Full time</button><button class="${reportHalf ? 'on' : ''}" data-act="report-half" data-v="1">Half-time</button></div></div>
+      ${statTable(reportHalf ? rep.htStats : rep.stats, rep.home, rep.away)}
+    </section>` : ''}
     <div class="report-grid">
     <section class="panel">
       <h2>Key moments</h2>
@@ -557,10 +604,11 @@ export function screenReport() {
     <section class="panel">
       <h2>Your players</h2>
       <table class="ratings">
-        <thead><tr><th>Pos</th><th>Name</th><th></th><th>Rating</th></tr></thead>
+        <thead><tr><th>Pos</th><th>Name</th><th></th><th title="Minutes">Min</th><th title="Shots (on target)">Sh</th><th title="Tackles won">Tk</th><th title="Fouls">Fl</th><th>Rating</th></tr></thead>
         <tbody>${rep.mine.sort((a, b) => b.rating - a.rating).map(s => `<tr>
           <td class="muted">${s.role}</td><td>${esc(s.name)}</td>
           <td class="small marks">${s.goals ? evIcon('goal', s.goals) : ''}${s.yellow && !s.sentOff ? evIcon('yellow') : ''}${s.sentOff ? evIcon('red') : ''}${s.dead ? evIcon('death') : s.injury ? evIcon('injury') : ''}</td>
+          <td class="num">${s.minutes ?? ''}</td><td class="num">${s.shots ?? ''}${s.shots ? ` (${s.onTarget})` : ''}</td><td class="num">${s.tackles ?? ''}</td><td class="num">${s.fouls ?? ''}</td>
           <td class="rating ${s.rating >= 7 ? 'hi' : s.rating < 5.5 ? 'lo' : ''}">${s.rating.toFixed(1)}</td></tr>`).join('')}</tbody>
       </table>
       <p class="small muted legend">${evIcon('goal')} goal ${evIcon('yellow')} yellow card ${evIcon('red')} red card ${evIcon('injury')} injury ${evIcon('death')} dead</p>

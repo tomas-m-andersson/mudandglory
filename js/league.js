@@ -1,7 +1,7 @@
 // The league: clubs, fixtures, table, other matches, and what happens to a squad after a match.
 
 import { rng, makeSquad, makePlayer, villageName, clubName, pick, int, POSITIONS } from './gen.js';
-import { createMatch, pickLineup, summary, FORMATIONS, MENTALITIES, TEMPOS } from './match.js';
+import { createMatch, pickLineup, summary, matchStats, FORMATIONS, MENTALITIES, TEMPOS } from './match.js';
 
 export const LEAGUE_NAME = 'Village League';
 export const LEAGUE_SIZE = 8;
@@ -170,7 +170,36 @@ export function position(game, id) {
 
 // Apply one club's match to its squad. Returns news lines (only used for the user's club).
 // states: that club's players from summary(); club: from club().
-export function applySquad(game, data, clubObj, states, oppName, r, result) {
+// ---------- statistics ----------
+
+export const blankStats = () => ({ apps: 0, minutes: 0, goals: 0, shots: 0, onTarget: 0, tackles: 0, fouls: 0, saves: 0, cleanSheets: 0, yellow: 0, red: 0, potm: 0, ratingSum: 0 });
+
+function addPlayerStats(p, s, conceded) {
+  for (const key of ['season', 'career']) {
+    const t = p[key] = p[key] || blankStats();
+    t.apps++;
+    t.minutes += s.minutes;
+    t.goals += s.goals; t.shots += s.shots || 0; t.onTarget += s.onTarget || 0;
+    t.tackles += s.tackles || 0; t.fouls += s.fouls || 0; t.saves += s.saves || 0;
+    t.yellow += s.yellow ? 1 : 0;
+    t.red += s.sentOff ? 1 : 0;
+    t.potm += s.potm ? 1 : 0;
+    t.ratingSum += s.rating;
+    if (s.role === 'GK' && conceded === 0 && s.minutes >= 60) t.cleanSheets++;
+  }
+}
+
+// Team totals for the season, from the match events.
+const TEAM_KEYS = ['goals', 'shots', 'onTarget', 'corners', 'freeKicks', 'fouls', 'tackles', 'yellow', 'red', 'injuries', 'possession'];
+export function addTeamStats(game, id, ms) {
+  const l = game.league;
+  l.teamStats = l.teamStats || {};
+  const t = l.teamStats[id] = l.teamStats[id] || { played: 0 };
+  t.played++;
+  for (const k of TEAM_KEYS) t[k] = (t[k] || 0) + (ms[k] || 0);
+}
+
+export function applySquad(game, data, clubObj, states, oppName, r, result, conceded) {
   const news = [];
   const players = clubObj.players;
   const byId = Object.fromEntries(players.map(p => [p.id, p]));
@@ -184,6 +213,7 @@ export function applySquad(game, data, clubObj, states, oppName, r, result) {
   for (const s of states) {
     const p = byId[s.id];
     if (!p) continue;
+    if (s.minutes > 0 || s.dead) addPlayerStats(p, s, conceded);
     if (s.dead) {
       dead.add(p.id);
       if (clubObj.isUser) {
@@ -285,10 +315,13 @@ export function playOtherMatches(game, data, settings) {
     const sum = summary(m);
     const r = rng(seed ^ 0x5bd1e995);
     const [hs, as] = sum.score;
-    for (const [c, side, opp, res] of [[h, 'home', a.name, hs > as ? 'W' : hs < as ? 'L' : 'D'], [a, 'away', h.name, as > hs ? 'W' : as < hs ? 'L' : 'D']]) {
+    for (const [c, side, opp, res, conceded] of [[h, 'home', a.name, hs > as ? 'W' : hs < as ? 'L' : 'D', as], [a, 'away', h.name, as > hs ? 'W' : as < hs ? 'L' : 'D', hs]]) {
       const states = sum.players.filter(s => s.side === side).map(s => ({ ...s, potm: s.id === sum.potm }));
-      applySquad(game, data, c, states, opp, r, res);
+      applySquad(game, data, c, states, opp, r, res, conceded);
     }
+    const ms = matchStats(m.events);
+    addTeamStats(game, fx.h, ms.home);
+    addTeamStats(game, fx.a, ms.away);
     const res = { round: l.round, h: fx.h, a: fx.a, hs: sum.score[0], as: sum.score[1] };
     l.results.push(res);
     out.push(res);
@@ -318,13 +351,20 @@ export function advanceRound(game) {
 
 export function startNewSeason(game, data, kits) {
   game.season++;
-  const age = c => c.players.forEach(p => { p.age++; p.seasonYellows = 0; delete p.suspended; });
+  const age = c => c.players.forEach(p => {
+    p.age++; p.seasonYellows = 0; delete p.suspended;
+    if (p.season) { p.history = p.history || []; p.history.push({ season: game.season - 1, club: c.name, ...p.season }); }
+    p.season = blankStats();
+  });
   age(club(game, 'user'));
   const l = game.league;
   for (const c of l.clubs) age(c);
   const r = rng((game.seed + game.season * 7907 + 3) >>> 0);
+  l.history = l.history || [];
+  l.history.push({ season: game.season - 1, table: table(game).map(r => ({ id: r.id, name: r.name, pts: r.pts, gd: r.gd })) });
   l.round = 0;
   l.results = [];
+  l.teamStats = {};
   l.fixtures = makeFixtures(r, ['user', ...l.clubs.map(c => c.id)]);
   game.week = 1;
   game.date = seasonStart(game.season);

@@ -5,9 +5,9 @@ import { initArt, preload, PLAYER_SHEETS, faceHTML, crestHTML, spriteHTML, hydra
 import { FOCUS, INTENSITY, DEFAULT_TRAINING, needFor, capFor } from './training.js';
 import { ARENAS, SQUAD_MAX, SQUAD_MIN, TICKET, ALE, SPONSOR, TAVERN_COST, PRIZES, DEBT_LIMIT, money, wageBill, upkeep, demand, startBuilding, checkConstruction, constructionDate, releaseCost, extendOffer, seasonContracts, recruitPool, signPlayer } from './club.js';
 import { topUpSquad, createLeague, startNewSeason, userFixture, table, ROUNDS, ordinal, hasPlayed, awayKit, club as getClub, fixtureDate, seasonStart, seasonEnd, addDays, weekday, dayLabel, MONTHS, WEEKDAYS } from './league.js';
-import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, togglePause } from './matchday.js';
+import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.6.0';
+const VERSION = '0.7.0';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -306,14 +306,15 @@ function screenLeague() {
   return layout(`
     <h1>${esc(l.name)}</h1>
     <p class="muted small">Season ${game.season} · ${game.seasonOver ? 'Finished' : `Round ${l.round + 1} of ${ROUNDS}`}</p>
-    <div class="seg tabs mobile-only">
+    <div class="seg tabs league-tabs">
       <button class="${leagueTab === 'table' ? 'on' : ''}" data-act="league-tab" data-tab="table">Table</button>
       <button class="${leagueTab === 'fixtures' ? 'on' : ''}" data-act="league-tab" data-tab="fixtures">Fixtures</button>
+      <button class="${leagueTab === 'stats' ? 'on' : ''}" data-act="league-tab" data-tab="stats">Stats</button>
     </div>
-    <div class="league-panels">
+    ${leagueTab === 'stats' ? leagueStatsHtml() : `<div class="league-panels">
       <section class="panel ${leagueTab === 'table' ? 'tab-on' : 'tab-off'}"><h2 class="desk-only">Table</h2>${tableHtml}</section>
       <section class="panel ${leagueTab === 'fixtures' ? 'tab-on' : 'tab-off'}"><h2 class="desk-only">Fixtures</h2><div class="fixtures-scroll">${fixturesHtml}</div></section>
-    </div>`, 'league');
+    </div>`}`, 'league');
 }
 
 // ---------- calendar ----------
@@ -484,7 +485,84 @@ function screenHub() {
 
 const ovrClass = v => v >= 13 ? 'hi' : v >= 8 ? 'mid' : 'lo';
 
+// ---------- statistics ----------
+
+const avgRating = t => (t && t.apps ? (t.ratingSum / t.apps).toFixed(1) : '-');
+const STAT_COLS = [
+  ['apps', 'Apps', 'Matches played'], ['minutes', 'Min', 'Minutes'], ['goals', 'G', 'Goals'], ['shots', 'Sh', 'Shots'],
+  ['onTarget', 'OT', 'Shots on target'], ['tackles', 'Tk', 'Tackles won'], ['fouls', 'Fl', 'Fouls'], ['saves', 'Sv', 'Saves'],
+  ['cleanSheets', 'CS', 'Clean sheets'], ['yellow', 'Y', 'Yellow cards'], ['red', 'R', 'Red cards'], ['potm', 'PotM', 'Player of the Match'], ['avg', 'Avg', 'Average rating']
+];
+const statVal = (t, k) => !t ? 0 : k === 'avg' ? (t.apps ? t.ratingSum / t.apps : 0) : (t[k] || 0);
+
+let squadView = 'list', squadScope = 'season', squadSort = 'goals';
+
+function squadStatsHtml() {
+  const rows = game.players.slice().sort((a, b) => statVal(b[squadScope], squadSort) - statVal(a[squadScope], squadSort) || a.name.localeCompare(b.name));
+  return `<div class="seg tabs small-seg"><button class="${squadScope === 'season' ? 'on' : ''}" data-act="squad-scope" data-v="season">Season ${game.season}</button><button class="${squadScope === 'career' ? 'on' : ''}" data-act="squad-scope" data-v="career">Career</button></div>
+    <section class="panel table-scroll"><table class="stats">
+      <thead><tr><th class="left">Player</th><th>Pos</th>${STAT_COLS.map(([k, l, t]) => `<th title="${t}" class="${squadSort === k ? 'sorted' : ''}" data-act="squad-sort" data-v="${k}">${l}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(p => { const t = p[squadScope]; return `<tr>
+        <td class="left"><a href="#/player/${p.id}" class="pcell">${faceHTML(p, 32)}<span>${esc(p.name)}</span></a></td><td>${p.pos}</td>
+        ${STAT_COLS.map(([k]) => `<td class="${squadSort === k ? 'sorted' : ''}">${k === 'avg' ? avgRating(t) : statVal(t, k)}</td>`).join('')}</tr>`; }).join('')}</tbody>
+    </table></section>
+    <p class="small muted">Click a column to sort. Hover a heading to see what it means.</p>`;
+}
+
+function playerStatsPanel(p) {
+  const rows = [];
+  if (p.season) rows.push([`Season ${game.season}`, esc(game.club.name), p.season]);
+  for (const h of (p.history || []).slice().reverse()) rows.push([`Season ${h.season}`, esc(h.club || ''), h]);
+  if (p.career) rows.push(['Career', '', p.career]);
+  if (!rows.length) return '<div class="panel"><h2>Statistics</h2><p class="muted">No matches played yet.</p></div>';
+  const cols = STAT_COLS.filter(([k]) => p.pos === 'GK' || !['saves', 'cleanSheets'].includes(k));
+  return `<div class="panel table-scroll"><h2>Statistics</h2><table class="stats">
+    <thead><tr><th class="left"></th>${cols.map(([, l, t]) => `<th title="${t}">${l}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(([label, club, t]) => `<tr class="${label === 'Career' ? 'total' : ''}"><td class="left">${label}${club ? `<span class="muted small"> ${club}</span>` : ''}</td>${cols.map(([k]) => `<td>${k === 'avg' ? avgRating(t) : statVal(t, k)}</td>`).join('')}</tr>`).join('')}</tbody>
+  </table></div>`;
+}
+
+function leagueStatsHtml() {
+  const l = game.league;
+  const clubs = ['user', ...l.clubs.map(c => c.id)].map(id => getClub(game, id));
+  const all = clubs.flatMap(c => c.players.map(p => ({ p, c })));
+  const minApps = Math.max(1, Math.ceil(l.round / 3));
+  const leaders = (title, key, filter = () => true, fmt = v => v) => {
+    const list = all.filter(x => x.p.season && filter(x) && statVal(x.p.season, key) > 0)
+      .sort((a, b) => statVal(b.p.season, key) - statVal(a.p.season, key)).slice(0, 8);
+    return `<section class="panel leaders"><h2>${title}</h2>${list.length ? `<ol>${list.map(x => `<li class="${x.c.isUser ? 'me' : ''}">
+      ${faceHTML(x.p, 32)}<span class="pinfo"><span class="pname">${esc(x.p.name)}</span><span class="muted small">${crestHTML(x.c.name, 16)} ${esc(x.c.name)}</span></span>
+      <strong>${fmt(statVal(x.p.season, key))}</strong></li>`).join('')}</ol>` : '<p class="muted">Nobody yet.</p>'}</section>`;
+  };
+  const ts = l.teamStats || {};
+  const per = (t, k) => t && t.played ? (t[k] / t.played).toFixed(1) : '-';
+  const teamRows = clubs.map(c => ({ c, t: ts[c.id] })).sort((a, b) => (b.t?.goals || 0) - (a.t?.goals || 0));
+  return `
+    <section class="panel table-scroll"><h2>Teams</h2><table class="stats">
+      <thead><tr><th class="left">Club</th><th title="Matches">P</th><th title="Goals">G</th><th title="Average possession">Poss</th><th title="Shots per match">Sh/m</th><th title="On target per match">OT/m</th><th title="Corners per match">Cor/m</th><th title="Tackles won per match">Tk/m</th><th title="Fouls per match">Fl/m</th><th title="Yellow cards">Y</th><th title="Red cards">R</th><th title="Injuries suffered">Inj</th></tr></thead>
+      <tbody>${teamRows.map(({ c, t }) => `<tr class="${c.isUser ? 'me' : ''}"><td class="left"><span class="pcell">${crestHTML(c.name, 24)}<span>${esc(c.name)}</span></span></td>
+        <td>${t?.played || 0}</td><td>${t?.goals || 0}</td><td>${t?.played ? Math.round(t.possession / t.played) + '%' : '-'}</td><td>${per(t, 'shots')}</td><td>${per(t, 'onTarget')}</td><td>${per(t, 'corners')}</td><td>${per(t, 'tackles')}</td><td>${per(t, 'fouls')}</td><td>${t?.yellow || 0}</td><td>${t?.red || 0}</td><td>${t?.injuries || 0}</td></tr>`).join('')}</tbody>
+    </table></section>
+    <div class="leaders-grid">
+      ${leaders('Top scorers', 'goals')}
+      ${leaders(`Best average rating <span class="muted small">(${minApps}+ matches)</span>`, 'avg', x => x.p.season.apps >= minApps, v => v.toFixed(2))}
+      ${leaders('Player of the Match awards', 'potm')}
+      ${leaders('Most shots', 'shots')}
+      ${leaders('Tackles won', 'tackles')}
+      ${leaders('Saves', 'saves', x => x.p.pos === 'GK')}
+      ${leaders('Clean sheets', 'cleanSheets')}
+      ${leaders('Yellow cards', 'yellow')}
+      ${leaders('Fouls', 'fouls')}
+    </div>
+    <p class="small muted">Statistics count from version 0.7. Matches played before that are not included.</p>`;
+}
+
 function screenSquad() {
+  if (squadView === 'stats') {
+    return layout(`<div class="cal-top"><h1>Squad</h1><span class="muted">${game.players.length} / ${SQUAD_MAX} players</span></div>
+      <div class="seg tabs small-seg"><button data-act="squad-view" data-v="list">Players</button><button class="on" data-act="squad-view" data-v="stats">Statistics</button></div>
+      ${squadStatsHtml()}`, 'squad');
+  }
   const groups = POSITIONS.map(pos => {
     const list = game.players.filter(p => p.pos === pos).sort((a, b) => overall(b) - overall(a));
     return `<div class="squad-group">
@@ -503,6 +581,7 @@ function screenSquad() {
       </div></div>`;
   }).join('');
   return layout(`<div class="cal-top"><h1>Squad</h1><span class="muted">${game.players.length} / ${SQUAD_MAX} players · Wages ${wageBill(game)} gold / week</span></div>
+    <div class="seg tabs small-seg"><button class="on" data-act="squad-view" data-v="list">Players</button><button data-act="squad-view" data-v="stats">Statistics</button></div>
     <div class="row-buttons left"><button class="btn small-btn" data-go="recruit">Recruit players</button></div>
     <div class="squad-groups">${groups}</div>`, 'squad');
 }
@@ -555,7 +634,7 @@ function screenPlayer(id) {
             <select data-ind="${p.id}">${individualOptions(p)}</select>
           </label>
           ${STATS.filter(k => p.stats[k] < capFor(race, k)).map(k => progressRow(p, k)).join('')}
-          <p class="small muted">Progress towards the next +1 in each stat. Max for a ${esc(race.name.toLowerCase())}: ${STATS.map(k => `${k} ${capFor(race, k)}`).join(', ')}.</p>
+          <p class="small muted">Progress towards the next +1 in each stat. Max for ${/^[aeiou]/i.test(race.name) ? 'an' : 'a'} ${esc(race.name.toLowerCase())}: ${STATS.map(k => `${k} ${capFor(race, k)}`).join(', ')}.</p>
         </div>
         <div class="panel">
           <h2>Contract</h2>
@@ -569,7 +648,8 @@ function screenPlayer(id) {
           </div>
         </div>
       </div>
-    </section>`, 'squad');
+    </section>
+    ${playerStatsPanel(p)}`, 'squad');
 }
 
 // ---------- training ----------
@@ -853,6 +933,9 @@ const actions = {
   'train-focus'(btn) { game.training.focus = btn.dataset.v; persist(); render(); },
   'train-intensity'(btn) { game.training.intensity = btn.dataset.v; persist(); render(); },
   'league-tab'(btn) { leagueTab = btn.dataset.tab; render(); },
+  'squad-view'(btn) { squadView = btn.dataset.v; render(); },
+  'squad-scope'(btn) { squadScope = btn.dataset.v; render(); },
+  'squad-sort'(btn) { squadSort = btn.dataset.v; render(); },
   'cal-day'(btn) { calDay = btn.dataset.day; calMonth = calDay.slice(0, 7); render(); },
   'cal-month'(btn) {
     const dir = Number(btn.dataset.dir);
@@ -877,6 +960,8 @@ const actions = {
   },
   'match-speed'() { cycleSpeed(); },
   'match-skip'() { skipMatch(); },
+  'match-stats'() { toggleLiveStats(); },
+  'report-half'(btn) { setReportHalf(btn.dataset.v === '1'); render(); },
   'match-continue'() { continueMatch(); },
   'match-pause'() { togglePause(); },
   reroll() {

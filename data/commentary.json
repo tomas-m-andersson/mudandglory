@@ -165,5 +165,18 @@
       "Lost three fingers",
       "Ruined ankle"
     ]
-  }
+  },
+  "throw_in": [
+    "Throw-in for {team}. {a} hurls it back into play.",
+    "The ball goes out. {a} takes the throw-in, and nearly throws it into a cow.",
+    "Throw-in to {team}. {a} wipes the mud off the ball first."
+  ],
+  "corner": [
+    "Corner to {team}. {a} goes to take it...",
+    "The keeper tips it round the post. Corner for {team}, {a} will take it."
+  ],
+  "header": [
+    "{a} rises above everyone and heads it towards goal...",
+    "{a} throws his head at the corner..."
+  ]
 }

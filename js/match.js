@@ -53,6 +53,7 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
   const pick = arr => arr[Math.floor(r() * arr.length)];
   const events = [];
   const st = {};
+  let curPoss = null, momentNo = 0;
   let half = 1;
 
   const teams = { home, away };
@@ -67,7 +68,7 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
   }
 
   function addState(t, p, role) {
-    const s = { p, team: t, role, yellow: 0, rating: 6, goals: 0, saves: 0, injury: null, sentOff: false, dead: false, out: false, lucky: false, trick: 0, minutes: 0, from: 0 };
+    const s = { p, team: t, role, yellow: 0, rating: 6, goals: 0, saves: 0, shots: 0, onTarget: 0, tackles: 0, fouls: 0, injury: null, sentOff: false, dead: false, out: false, lucky: false, trick: 0, minutes: 0, from: 0 };
     st[p.id] = s;
     return s;
   }
@@ -105,7 +106,7 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
     if (settings.gore && text[`${key}_gore`]) k = `${key}_gore`;
     let line = pick(text[k]);
     for (const [name, val] of Object.entries(vars)) line = line.split(`{${name}}`).join(val);
-    events.push({ min, text: line, type: key, score: [home.score, away.score], vars, ...extra });
+    events.push({ min, text: line, type: key, score: [home.score, away.score], vars, poss: curPoss, mi: momentNo, ...extra });
   }
 
   function roll(s, k, min) {
@@ -188,7 +189,8 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
     const foul = foulRoll < 13;
     if (hurt > resist) injure(victim, tackler, Math.round(hurt - resist), min);
     if (foul) {
-      if (!victim.out) say(min, 'foul', { a: victim.p.name, d: tackler.p.name }, { team: tackler.team.side, kind: 'foul' });
+      tackler.fouls++;
+      say(min, 'foul', { a: victim.p.name, d: tackler.p.name }, { team: tackler.team.side, kind: 'foul' });
       tackler.rating -= 0.2;
       const c = d20() + bru / 2 + (hurt > resist ? 4 : 0) + (tt.aggression === 'Dirty' ? 2 : 0);
       if (c >= 27) card(tackler, min, true);
@@ -197,17 +199,19 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
     return foul;
   }
 
-  function shoot(att, shooter, bonus, min, intro) {
+  function shoot(att, shooter, bonus, min, intro, stat = 'SHO', fromCorner = false) {
     const def = other(att);
     const gk = keeper(def);
     if (intro) say(min, intro, { a: shooter.p.name }, { team: att.side });
-    const sr = roll(shooter, 'SHO', min);
+    shooter.shots++;
+    const sr = roll(shooter, stat, min);
     const gr = gk ? roll(gk, 'GK', min) : { total: 0 };
     const total = sr.total + bonus + MENT[att.tactics.mentality].att;
     const vars = { a: shooter.p.name, gk: gk ? gk.p.name : 'the empty goal' };
     if (sr.raw === 20 || (sr.raw !== 1 && total > gr.total + 2)) {
       att.score++;
       shooter.goals++;
+      shooter.onTarget++;
       shooter.rating += 1.2;
       if (gk) gk.rating -= 0.4;
       say(min, sr.raw === 20 ? 'crit_goal' : 'goal', vars, { team: att.side, highlight: true, kind: 'goal', pid: shooter.p.id });
@@ -216,10 +220,24 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
       say(min, 'fumble', vars, { team: att.side });
     } else if (total >= gr.total - 3) {
       if (gk) { gk.saves++; gk.rating += 0.4; }
+      shooter.onTarget++;
       say(min, 'save', vars, { team: def.side, kind: 'save', highlight: total >= gr.total });
+      // Pushed round the post: a corner, and sometimes a header from it.
+      if (!fromCorner && r() < 0.6) corner(att, min);
     } else {
       shooter.rating -= 0.1;
       say(min, 'miss', vars, { team: att.side });
+      if (!fromCorner && r() < 0.3) corner(att, min); // deflected wide
+    }
+  }
+
+  function corner(att, min) {
+    const taker = pickRole(att, ['MID', 'FWD'], 'TEC', min);
+    if (!taker) return;
+    say(min, 'corner', { a: taker.p.name, team: att.name }, { team: att.side });
+    if (r() < 0.4) {
+      const big = active(att).filter(x => x.role !== 'GK').sort((x, y) => eff(y, 'STR', min) - eff(x, 'STR', min))[0];
+      if (big) shoot(att, big, -3, min, 'header', 'STR', true);
     }
   }
 
@@ -235,10 +253,13 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
     const pHome = clamp(0.5 + ((hp - ap) / (hp + ap)) * 1.2 + 0.04 + MENT[home.tactics.mentality].poss - MENT[away.tactics.mentality].poss, 0.2, 0.8);
     const att = r() < pHome ? home : away;
     const def = other(att);
+    momentNo++;
+    curPoss = att.side;
     if (!active(def).length || !active(att).length) return;
 
     if (r() < 0.16) {
-      say(min, 'quiet', { a: pick(active(att)).p.name }, { team: att.side });
+      if (r() < 0.5) say(min, 'throw_in', { a: pick(active(att)).p.name, team: att.name }, { team: att.side });
+      else say(min, 'quiet', { a: pick(active(att)).p.name }, { team: att.side });
       return;
     }
 
@@ -253,6 +274,7 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
 
     if (dTotal >= aTotal) {
       d.rating += 0.15; a.rating -= 0.1;
+      d.tackles++;
       // Goblins try to fool the referee when they lose the ball.
       if (a.p.traits.includes('dirty_trick') && a.trick !== half && r() < 0.5) {
         a.trick = half;
@@ -270,6 +292,7 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
         if (!tackle(d, a, min) && !a.out) say(min, 'dispossessed', { a: a.p.name, d: d.p.name }, { team: def.side });
       } else {
         say(min, 'dispossessed', { a: a.p.name, d: d.p.name }, { team: def.side });
+        if (r() < 0.3) say(min, 'throw_in', { a: a.p.name, team: att.name }, { team: att.side }); // knocked out of play
       }
       return;
     }
@@ -347,8 +370,47 @@ export function summary(match) {
     id: s.p.id, name: s.p.name, side: s.team.side, role: s.role,
     rating: Math.round(clamp(s.rating, 1, 10) * 10) / 10,
     goals: s.goals, saves: s.saves, yellow: s.yellow, sentOff: s.sentOff,
+    shots: s.shots, onTarget: s.onTarget, tackles: s.tackles, fouls: s.fouls,
     injury: s.injury, dead: s.dead, minutes: s.minutes
   }));
   const potm = all.slice().sort((a, b) => b.rating - a.rating || b.goals - a.goals)[0];
   return { score: [match.home.score, match.away.score], players: all, potm: potm?.id, abandoned: match.abandoned };
+}
+
+// Team statistics, counted from the events. Pass "upto" to count only what has been shown so far.
+export const STAT_ROWS = [
+  ['possession', 'Possession', '%'], ['shots', 'Shots'], ['onTarget', 'Shots on target'], ['corners', 'Corners'],
+  ['freeKicks', 'Free kicks'], ['penalties', 'Penalties'], ['fouls', 'Fouls'], ['tackles', 'Tackles won'],
+  ['throwIns', 'Throw-ins'], ['yellow', 'Yellow cards'], ['red', 'Red cards'], ['injuries', 'Injuries'], ['subs', 'Substitutions']
+];
+
+export function matchStats(events, upto = events.length) {
+  const blank = () => ({ goals: 0, shots: 0, onTarget: 0, corners: 0, freeKicks: 0, penalties: 0, fouls: 0, tackles: 0, throwIns: 0, yellow: 0, red: 0, injuries: 0, subs: 0, possession: 50 });
+  const s = { home: blank(), away: blank() };
+  const moments = { home: new Set(), away: new Set() };
+  for (const e of events.slice(0, upto)) {
+    if (e.poss && e.mi) moments[e.poss].add(e.mi);
+    const t = e.team;
+    if (!t) continue;
+    const o = t === 'home' ? 'away' : 'home';
+    switch (e.type) {
+      case 'goal': case 'crit_goal': s[t].goals++; s[t].shots++; s[t].onTarget++; break;
+      case 'save': s[o].shots++; s[o].onTarget++; break; // a save belongs to the keeper's team
+      case 'miss': case 'fumble': s[t].shots++; break;
+      case 'foul': s[t].fouls++; s[o].freeKicks++; break;
+      case 'trick_ok': s[t].freeKicks++; break;
+      case 'penalty': s[t].penalties++; break;
+      case 'corner': s[t].corners++; break;
+      case 'throw_in': s[t].throwIns++; break;
+      case 'dispossessed': s[t].tackles++; break;
+      case 'yellow': s[t].yellow++; break;
+      case 'second_yellow': s[t].yellow++; s[t].red++; break;
+      case 'red': s[t].red++; break;
+      case 'injury_light': case 'injury_serious': case 'injury_permanent': case 'death': s[t].injuries++; break;
+      case 'sub': s[t].subs++; break;
+    }
+  }
+  const h = moments.home.size, a = moments.away.size;
+  if (h + a) { s.home.possession = Math.round(100 * h / (h + a)); s.away.possession = 100 - s.home.possession; }
+  return s;
 }
