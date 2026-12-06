@@ -75,6 +75,17 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
 
   const other = t => (t === home ? away : home);
   const active = t => t.on.filter(s => !s.out);
+  const has = (s, t) => s.p.traits.includes(t);
+  const count = (t, race) => active(t).filter(x => x.p.race === race).length;
+  let blood = false; // set by the first injury: gnolls go into a frenzy
+
+  // Bonuses from traits and team chemistry that apply to every roll.
+  function traitBonus(s) {
+    let b = s.team.chem || 0;
+    if (has(s, 'pack_tactics') && count(s.team, 'kobold') >= 2) b += 1;
+    if (has(s, 'blood_frenzy') && blood) b += 2;
+    return b;
+  }
 
   // Stat after fatigue and condition.
   function eff(s, k, min) {
@@ -116,7 +127,9 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
       say(min, 'lucky', { a: s.p.name });
       raw = d20();
     }
-    return { raw, total: raw + eff(s, k, min) };
+    let total = raw + eff(s, k, min) + traitBonus(s);
+    if (k === 'DEF' && has(s, 'formation_drill')) total += Math.min(3, count(s.team, 'hobgoblin') - 1);
+    return { raw, total };
   }
 
   function takeOff(t, s, min) {
@@ -154,10 +167,21 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
     }
   }
 
+  function frenzy(min) {
+    if (blood) return;
+    blood = true;
+    for (const t of [home, away]) {
+      const g = active(t).find(x => has(x, 'blood_frenzy'));
+      if (g) say(min, 'frenzy', { a: g.p.name }, { team: t.side });
+    }
+  }
+
   function injure(victim, by, margin, min) {
     const v = victim, vars = { a: v.p.name, d: by.p.name };
     if (v.p.traits.includes('stoneskin')) { say(min, 'stoneskin', vars, { team: v.team.side }); return; }
-    const sev = Math.floor(r() * 100) + margin * 2;
+    let sev = Math.floor(r() * 100) + margin * 2;
+    if (has(v, 'thick_hide')) sev -= 25;
+    if (sev >= 0) frenzy(min);
     if (sev < 75) {
       if (v.p.traits.includes('regeneration')) { say(min, 'regen', vars, { team: v.team.side }); return; }
       v.injury = { level: 'light', name: pick(text.injuries.light), weeks: Math.floor(r() * 2) };
@@ -185,7 +209,7 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
     const bru = eff(tackler, 'BRU', min);
     const hurt = d20() + (bru / 2) * brutal + AGG[tt.aggression].hurt;
     const resist = 19 + eff(victim, 'STR', min) / 3;
-    const foulRoll = d20() + eff(tackler, 'DIS', min) - AGG[tt.aggression].foul - (bru / 4) * (brutal > 1 ? 1.3 : 1);
+    const foulRoll = d20() + eff(tackler, 'DIS', min) - AGG[tt.aggression].foul - (bru / 4) * (brutal > 1 ? 1.3 : 1) - (has(tackler, 'blood_frenzy') && blood ? 2 : 0);
     const foul = foulRoll < 13;
     if (hurt > resist) injure(victim, tackler, Math.round(hurt - resist), min);
     if (foul) {
@@ -206,7 +230,9 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
     shooter.shots++;
     const sr = roll(shooter, stat, min);
     const gr = gk ? roll(gk, 'GK', min) : { total: 0 };
-    const total = sr.total + bonus + MENT[att.tactics.mentality].att;
+    let total = sr.total + bonus + MENT[att.tactics.mentality].att;
+    if (has(shooter, 'tinker') && (intro === 'free_kick' || intro === 'penalty')) total += 2;
+    if (active(def).some(x => x.role === 'DEF' && has(x, 'wall_of_flesh'))) total -= 1;
     const vars = { a: shooter.p.name, gk: gk ? gk.p.name : 'the empty goal' };
     if (sr.raw === 20 || (sr.raw !== 1 && total > gr.total + 2)) {
       att.score++;
@@ -235,7 +261,7 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
     const taker = pickRole(att, ['MID', 'FWD'], 'TEC', min);
     if (!taker) return;
     say(min, 'corner', { a: taker.p.name, team: att.name }, { team: att.side });
-    if (r() < 0.4) {
+    if (r() < (has(taker, 'tinker') ? 0.55 : 0.4)) {
       const big = active(att).filter(x => x.role !== 'GK').sort((x, y) => eff(y, 'STR', min) - eff(x, 'STR', min))[0];
       if (big) shoot(att, big, -3, min, 'header', 'STR', true);
     }
@@ -270,6 +296,10 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
     if (tempo.stat === 'PAC' && a.p.traits.includes('fleetfoot')) aTotal += 3;
     let dTotal = roll(d, 'DEF', min).total + MENT[def.tactics.mentality].def + AGG[def.tactics.aggression].tackle;
     if (d.p.traits.includes('stubborn')) dTotal += 2;
+    if (has(a, 'charge')) { aTotal += 4; if (r() < 0.25) say(min, 'charge', { a: a.p.name }, { team: att.side }); }
+    if (has(d, 'charge')) dTotal -= 3;
+    if (has(a, 'gallop')) aTotal += att.tactics.tempo === 'Direct' ? 3 : att.tactics.tempo === 'Slow build-up' ? -2 : 0;
+    if (has(d, 'wall_of_flesh')) dTotal += 3;
     const isTackle = r() < 0.45 + AGG[def.tactics.aggression].tackle * 0.06;
 
     if (dTotal >= aTotal) {

@@ -6,9 +6,10 @@ import { Stage, pitchFor, faceHTML, crestHTML, iconHTML } from './art.js';
 // Small pixel icons for match events. n = how many (goals).
 const evIcon = (key, n = 1) => Array.from({ length: Math.max(1, n) }, () => iconHTML('match', key, 20, key)).join('');
 import { trainClub, trainAiClub, DEFAULT_TRAINING } from './training.js';
-import { attendance, weeklyFinances, checkConstruction, seasonPrize } from './club.js';
+import { attendance, weeklyFinances, checkConstruction, seasonPrize, weeklyOffers } from './club.js';
+import { lineupChem, chemistry, chemLabel, addBonds } from './chem.js';
 import { createMatch, pickLineup, summary, matchStats, STAT_ROWS, FORMATIONS, MENTALITIES, AGGRESSIONS, TEMPOS } from './match.js';
-import { addTeamStats, club, userFixture, applySquad, playOtherMatches, advanceRound, position, hasPlayed, awayKit, ROUNDS, ordinal, fixtureDate, dayLabel } from './league.js';
+import { addTeamStats, club, userFixture, applySquad, playOtherMatches, advanceRound, position, hasPlayed, awayKit, rounds, ordinal, fixtureDate, dayLabel } from './league.js';
 
 // Reading time per line: a base plus time per character, so long lines stay longer.
 const LINE_BASE = { slow: 3500, normal: 1800, fast: 900 };
@@ -78,7 +79,7 @@ export function screenPrematch() {
   return ctx.layout(`
     <h1>Match Day</h1>
     ${versus(info)}
-    <p class="muted small center">${dayLabel(fixtureDate(game.season, game.league.round))} · ${esc(game.league.name)}, round ${game.league.round + 1} of ${ROUNDS}. ${userSide === 'home' ? 'Home' : 'Away'} at the ${esc(home.arena.name)}.</p>
+    <p class="muted small center">${dayLabel(fixtureDate(game.season, game.league.round))} · ${esc(game.league.name)}, round ${game.league.round + 1} of ${rounds(game)}. ${userSide === 'home' ? 'Home' : 'Away'} at the ${esc(home.arena.name)}.</p>
     ${trainingSummary(thisWeek)}
     <div class="prematch-grid">
     <section class="panel form">
@@ -91,6 +92,7 @@ export function screenPrematch() {
       </div>
       <p class="small muted">Hard and Dirty win more tackles but bring cards and broken bones, for both sides. Your best players are picked automatically.</p>
     </section>
+    ${chemPanel(lineup)}
     <section class="panel">
       <h2>Starting eleven</h2>
       ${lineup.xi.map(({ id, role }) => row(byId[id], role)).join('')}
@@ -104,6 +106,19 @@ export function screenPrematch() {
       <button class="btn" data-go="hub">Back</button>
       <button class="btn primary" data-act="kickoff">Kick off</button>
     </div>`, 'hub');
+}
+
+function chemPanel(lineup) {
+  const { game, esc } = ctx;
+  const c = lineupChem(game.players, lineup, game.bonds);
+  const pair = x => `<li><span class="${x.v > 0 ? 'good' : 'injured'}">${x.v > 0 ? '+' : ''}${x.v.toFixed(2)}</span> ${esc(x.a.name)} and ${esc(x.b.name)}${x.wins ? ` <span class="muted small">(${x.wins} ${x.wins === 1 ? 'win' : 'wins'} together)</span>` : ''}</li>`;
+  return `<section class="panel chem">
+    <h2>Team chemistry</h2>
+    <p class="chem-value"><b class="${c.value > 0.3 ? 'good' : c.value < -0.3 ? 'injured' : ''}">${c.value > 0 ? '+' : ''}${c.value.toFixed(1)}</b> ${chemLabel(c.value)} <span class="muted small">on every roll in the match</span></p>
+    ${c.best.length ? `<h3>Get on well</h3><ul class="chem-list">${c.best.map(pair).join('')}</ul>` : ''}
+    ${c.worst.length ? `<h3>Cannot stand each other</h3><ul class="chem-list">${c.worst.map(pair).join('')}</ul>` : ''}
+    <p class="small muted">Dwarves, elves and orcs do not mix. Gnolls only trust gnolls. Goblins and hobgoblins, dwarves and gnomes, and kobolds together get on well. Every win together brings two players closer.</p>
+  </section>`;
 }
 
 function versus({ opp, userSide }) {
@@ -143,6 +158,7 @@ export function kickoff() {
     oppId: info.opp.id,
     seed: (game.seed + game.season * 100003 + game.league.round * 101 + 1) >>> 0,
     tactics: { ...game.tactics },
+    chem: lineupChem(game.players, pickLineup(game.players, game.tactics.formation), game.bonds).value,
     settings: { gore: settings.gore, deaths: settings.deaths },
     steps: 0,
     shown: 0,
@@ -166,6 +182,8 @@ function buildLive() {
   const mine = clone(me.players), theirs = clone(opp.players);
   const myTeam = { name: me.name, kit: me.kit, players: mine, tactics: { ...pm.tactics }, lineup: pickLineup(mine, pm.tactics.formation) };
   const oppTeam = { name: opp.name, kit: opp.kit, players: theirs, tactics: { ...opp.tactics }, lineup: pickLineup(theirs, opp.tactics.formation) };
+  myTeam.chem = pm.chem ?? lineupChem(mine, myTeam.lineup, game.bonds).value;
+  oppTeam.chem = lineupChem(theirs, oppTeam.lineup).value;
   const [home, away] = pm.userSide === 'home' ? [myTeam, oppTeam] : [oppTeam, myTeam];
   away.kit = awayKit(home.kit, away.kit);
   const homeClub = pm.userSide === 'home' ? me : opp;
@@ -522,6 +540,8 @@ function applyResult() {
 
   const mg = sum.score[us === 'home' ? 0 : 1], tg = sum.score[us === 'home' ? 1 : 0];
   const news = applySquad(game, data, me, withPotm(us), opp.name, r, mg > tg ? 'W' : mg < tg ? 'L' : 'D', tg);
+  // Winning together brings players closer.
+  if (mg > tg) addBonds(game, sum.players.filter(s => s.side === us && s.minutes >= 45 && !s.dead).map(s => s.id));
   applySquad(game, data, opp, withPotm(them), me.name, r, tg > mg ? 'W' : tg < mg ? 'L' : 'D', mg);
   const ms = matchStats(m.events);
   addTeamStats(game, us === 'home' ? 'user' : opp.id, ms.home);
@@ -557,6 +577,8 @@ function applyResult() {
   // The computer clubs train for the coming week.
   l.clubs.forEach((c, i) => trainAiClub(c, data, pm.seed + 977 * (i + 1)));
   advanceRound(game);
+  // Clubs make offers for listed players.
+  for (const o of weeklyOffers(game, data)) game.news.push({ week: game.week, text: `${o.clubName} offer ${o.fee.toLocaleString('en-US')} gold for ${o.name}. See Recruit, Transfer market.` });
   const built = checkConstruction(game);
   if (built) game.news.push({ week: game.week, text: `The ${built.name} is finished! Room for ${built.capacity} spectators now.` });
   if (game.seasonOver && game.lastSeason) {

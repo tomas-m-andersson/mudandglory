@@ -1,13 +1,24 @@
 // The league: clubs, fixtures, table, other matches, and what happens to a squad after a match.
 
-import { rng, makeSquad, makePlayer, villageName, clubName, pick, int, POSITIONS } from './gen.js';
+import { rng, makeSquad, makePlayer, villageName, clubName, pick, int, POSITIONS, overall } from './gen.js';
+import { lineupChem } from './chem.js';
 import { createMatch, pickLineup, summary, matchStats, FORMATIONS, MENTALITIES, TEMPOS } from './match.js';
 
-export const LEAGUE_NAME = 'Village League';
-export const LEAGUE_SIZE = 8;
-export const ROUNDS = (LEAGUE_SIZE - 1) * 2;
+// The league pyramid. up/down: how many clubs go up or down at the end of a season.
+// quality: how good the players are when a club is created. crowd and prize: money multipliers.
+export const LEAGUES = [
+  { level: 1, name: 'Village League', size: 8, up: 2, down: 0, quality: -1, crowd: 1, prize: 1, sponsor: 80,
+    words: ['Meadow', 'Field', 'Paddock', 'Green', 'Common', 'Pasture'], capacity: [30, 120] },
+  { level: 2, name: 'Shire League', size: 10, up: 2, down: 2, quality: 1, crowd: 4, prize: 2.5, sponsor: 200,
+    words: ['Meadow', 'Green', 'Stands', 'Stands'], capacity: [200, 1500] },
+  { level: 3, name: 'County Division', size: 12, up: 0, down: 2, quality: 3, crowd: 10, prize: 6, sponsor: 500,
+    words: ['Stands', 'Stands', 'Arena'], capacity: [1000, 4000] }
+];
+export const LEAGUE_NAME = LEAGUES[0].name;
+export const leagueInfo = game => LEAGUES[(game.league?.level || 1) - 1];
+// Every club meets every other club twice.
+export const rounds = game => game.league.clubs.length * 2;
 const KEY_STATS = { GK: ['GK', 'DIS'], DEF: ['DEF', 'STR'], MID: ['TEC', 'STA'], FWD: ['SHO', 'PAC'] };
-const ARENA_WORDS = ['Meadow', 'Field', 'Paddock', 'Green', 'Common', 'Pasture'];
 const YELLOW_LIMIT = 5;
 
 // ---------- dates ----------
@@ -30,37 +41,68 @@ export function fixtureDate(season, round) {
   return addDays(d, round * 7);
 }
 export const seasonStart = season => addDays(fixtureDate(season, 0), -5);
-export const seasonEnd = season => addDays(fixtureDate(season, ROUNDS - 1), 1);
+export const seasonEnd = (season, n) => addDays(fixtureDate(season, n - 1), 1);
 
 // ---------- setup ----------
 
+function makeClub(game, data, kits, level, r, used) {
+  const L = LEAGUES[level - 1];
+  let v, name;
+  do { v = villageName(r); name = clubName(r, v); } while (used.has(name));
+  used.add(name);
+  game.clubSeq = (game.clubSeq || 0) + 1;
+  const id = `c${game.clubSeq}`;
+  return {
+    id, name, village: v,
+    kit: pick(r, kits.filter(k => k.id !== game.club.kit)).id,
+    arena: { name: `${v} ${pick(r, L.words)}`, capacity: Math.round(int(r, L.capacity[0], L.capacity[1]) / 10) * 10 },
+    players: makeSquad(r, data, L.quality + int(r, -1, 1)).map(p => ({ ...p, id: `${id}-${p.id}` })),
+    nextId: 19,
+    tactics: {
+      formation: pick(r, Object.keys(FORMATIONS)),
+      mentality: pick(r, MENTALITIES),
+      aggression: pick(r, ['Clean', 'Hard', 'Hard', 'Hard', 'Dirty']),
+      tempo: pick(r, TEMPOS)
+    }
+  };
+}
+
+const allClubNames = game => new Set([game.club.name, ...(game.league?.clubs || []).map(c => c.name), ...(game.others || []).flatMap(l => l.clubs.map(c => c.name))]);
+
+// A league without the user, played in the background.
+function makeOther(game, data, kits, level, r, used) {
+  const L = LEAGUES[level - 1];
+  const clubs = Array.from({ length: L.size }, () => makeClub(game, data, kits, level, r, used));
+  return { level, name: L.name, clubs, round: 0, results: [], fixtures: makeFixtures(r, clubs.map(c => c.id)) };
+}
+
 export function createLeague(game, data, kits) {
   const r = rng((game.seed + game.season * 7907 + 3) >>> 0);
-  const used = new Set([game.club.name]);
-  const clubs = [];
-  for (let i = 1; i < LEAGUE_SIZE; i++) {
-    let v, name;
-    do { v = villageName(r); name = clubName(r, v); } while (used.has(name));
-    used.add(name);
-    const id = `c${i}`;
-    clubs.push({
-      id, name, village: v,
-      kit: pick(r, kits.filter(k => k.id !== game.club.kit)).id,
-      arena: { name: `${v} ${pick(r, ARENA_WORDS)}`, capacity: int(r, 3, 12) * 10 },
-      players: makeSquad(r, data).map(p => ({ ...p, id: `${id}-${p.id}` })),
-      nextId: 19,
-      tactics: {
-        formation: pick(r, Object.keys(FORMATIONS)),
-        mentality: pick(r, MENTALITIES),
-        aggression: pick(r, ['Clean', 'Hard', 'Hard', 'Hard', 'Dirty']),
-        tempo: pick(r, TEMPOS)
-      }
-    });
-  }
-  game.league = { name: LEAGUE_NAME, clubs, round: 0, results: [], fixtures: makeFixtures(r, ['user', ...clubs.map(c => c.id)]) };
+  const used = allClubNames(game);
+  const L = LEAGUES[0];
+  const clubs = Array.from({ length: L.size - 1 }, () => makeClub(game, data, kits, 1, r, used));
+  game.league = { level: 1, name: L.name, clubs, round: 0, results: [], fixtures: makeFixtures(r, ['user', ...clubs.map(c => c.id)]) };
+  game.others = LEAGUES.slice(1).map(x => makeOther(game, data, kits, x.level, r, used));
   game.week = 1;
   game.date = seasonStart(game.season);
   game.seasonOver = false;
+}
+
+// Saves from before the pyramid: the Shire League and County Division are created now.
+export function ensurePyramid(game, data, kits) {
+  if (game.others) return false;
+  game.league.level = 1;
+  game.clubSeq = Math.max(0, ...game.league.clubs.map(c => Number(c.id.slice(1)) || 0));
+  const r = rng((game.seed + game.season * 7919 + 17) >>> 0);
+  const used = allClubNames(game);
+  game.others = LEAGUES.slice(1).map(x => makeOther(game, data, kits, x.level, r, used));
+  // Catch up with the rounds already played this season.
+  playBackground(game, game.seasonOver ? 1 : game.league.round / rounds(game));
+  if (game.seasonOver && game.lastSeason) {
+    game.lastSeason.moves = seasonMoves(game);
+    game.lastSeason.to = game.lastSeason.moves.find(m => m.id === 'user')?.to || 1;
+  }
+  return true;
 }
 
 // Several tries, keep the schedule with the shortest run of home or away matches in a row.
@@ -119,7 +161,7 @@ export function club(game, id) {
   if (id === 'user') {
     return { id: 'user', name: game.club.name, kit: game.club.kit, arena: game.club.arena, players: game.players, tactics: game.tactics, isUser: true };
   }
-  return game.league.clubs.find(c => c.id === id);
+  return game.league.clubs.find(c => c.id === id) || (game.others || []).flatMap(l => l.clubs).find(c => c.id === id);
 }
 
 export function userFixture(game) {
@@ -133,15 +175,18 @@ export function userFixture(game) {
 
 // ---------- table ----------
 
-export function table(game) {
-  const l = game.league;
+export function table(game) { return leagueTable(game, game.league); }
+
+export function leagueTable(game, l) {
   const rows = {};
-  for (const id of ['user', ...l.clubs.map(c => c.id)]) {
-    const c = club(game, id);
+  const ids = l === game.league ? ['user', ...l.clubs.map(c => c.id)] : l.clubs.map(c => c.id);
+  for (const id of ids) {
+    const c = id === 'user' ? club(game, 'user') : l.clubs.find(x => x.id === id);
     rows[id] = { id, name: c.name, kit: c.kit, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 };
   }
   for (const res of l.results) {
     const h = rows[res.h], a = rows[res.a];
+    if (!h || !a) continue;
     h.p++; a.p++;
     h.gf += res.hs; h.ga += res.as; a.gf += res.as; a.ga += res.hs;
     if (res.hs > res.as) { h.w++; a.l++; h.pts += 3; }
@@ -151,6 +196,14 @@ export function table(game) {
   return Object.values(rows)
     .map(x => ({ ...x, gd: x.gf - x.ga }))
     .sort((x, y) => y.pts - x.pts || y.gd - x.gd || y.gf - x.gf || x.name.localeCompare(y.name));
+}
+
+// Which places go up or down in a league: 'up', 'down' or ''.
+export function zone(level, pos, size) {
+  const L = LEAGUES[level - 1];
+  if (pos <= L.up) return 'up';
+  if (pos > size - L.down) return 'down';
+  return '';
 }
 
 // When both teams wear the same colour, the away team changes shirts.
@@ -296,6 +349,8 @@ export function topUpSquad(game, data, clubObj, r) {
   return news;
 }
 
+const withChem = t => ({ ...t, chem: lineupChem(t.players, t.lineup).value });
+
 // Play every other match of the round in the background.
 export function playOtherMatches(game, data, settings) {
   const l = game.league;
@@ -307,8 +362,8 @@ export function playOtherMatches(game, data, settings) {
     const hp = clone(h.players), ap = clone(a.players);
     const seed = (game.seed + game.season * 100003 + l.round * 101 + i * 7 + 11) >>> 0;
     const m = createMatch({
-      home: { name: h.name, kit: h.kit, players: hp, tactics: { ...h.tactics }, lineup: pickLineup(hp, h.tactics.formation) },
-      away: { name: a.name, kit: awayKit(h.kit, a.kit), players: ap, tactics: { ...a.tactics }, lineup: pickLineup(ap, a.tactics.formation) },
+      home: withChem({ name: h.name, kit: h.kit, players: hp, tactics: { ...h.tactics }, lineup: pickLineup(hp, h.tactics.formation) }),
+      away: withChem({ name: a.name, kit: awayKit(h.kit, a.kit), players: ap, tactics: { ...a.tactics }, lineup: pickLineup(ap, a.tactics.formation) }),
       seed, settings, text: data.commentary, crowd: h.arena.capacity
     });
     m.finish();
@@ -329,23 +384,84 @@ export function playOtherMatches(game, data, settings) {
   return out;
 }
 
+// ---------- background leagues ----------
+
+function teamStrength(c) {
+  const lu = pickLineup(c.players, c.tactics.formation);
+  const byId = Object.fromEntries(c.players.map(p => [p.id, p]));
+  const xi = lu.xi.map(x => byId[x.id]).filter(Boolean);
+  return xi.reduce((s, p) => s + overall(p), 0) / Math.max(1, xi.length);
+}
+
+function poisson(r, lambda) {
+  let k = 0, p = Math.exp(-lambda), sum = p;
+  const u = r();
+  while (u > sum && k < 9) { k++; p *= lambda / k; sum += p; }
+  return k;
+}
+
+// The other leagues keep pace with the user's league. share: how much of their season should be played (0-1).
+export function playBackground(game, share) {
+  for (const l of game.others || []) {
+    const total = l.fixtures.length;
+    const target = Math.min(total, Math.floor(total * share + 1e-9));
+    while (l.round < target) {
+      const r = rng((game.seed + game.season * 31337 + l.level * 1013 + l.round * 97) >>> 0);
+      const str = Object.fromEntries(l.clubs.map(c => [c.id, teamStrength(c)]));
+      for (const fx of l.fixtures[l.round]) {
+        const d = str[fx.h] - str[fx.a];
+        const hs = poisson(r, Math.max(0.3, Math.min(4, 1.55 + d * 0.22 + 0.15)));
+        const as = poisson(r, Math.max(0.3, Math.min(4, 1.55 - d * 0.22 - 0.15)));
+        l.results.push({ round: l.round, h: fx.h, a: fx.a, hs, as });
+      }
+      l.round++;
+    }
+  }
+}
+
+// At the end of the season: who goes up and who goes down, in every league.
+function seasonMoves(game) {
+  const leagues = [game.league, ...game.others].sort((a, b) => a.level - b.level);
+  const moves = [];
+  for (const l of leagues) {
+    const t = leagueTable(game, l);
+    t.forEach((row, i) => {
+      const z = zone(l.level, i + 1, t.length);
+      if (z) moves.push({ id: row.id, name: row.name, from: l.level, to: l.level + (z === 'up' ? 1 : -1) });
+    });
+  }
+  return moves;
+}
+
 // After the user's match: move to the next round, or end the season.
 export function advanceRound(game) {
   const l = game.league;
+  const n = rounds(game);
   l.round++;
   game.week++;
   game.date = addDays(fixtureDate(game.season, l.round - 1), 2);
-  if (l.round >= ROUNDS) {
+  playBackground(game, l.round / n);
+  if (l.round >= n) {
     game.seasonOver = true;
     const t = table(game);
     const pos = t.findIndex(x => x.id === 'user') + 1;
     const champ = t[0];
     game.news.push({ week: game.week, text: `The season is over. ${champ.id === 'user' ? `${game.club.name} are champions of the ${l.name}!` : `${champ.name} are champions of the ${l.name}.`}` });
     game.news.push({ week: game.week, text: `${game.club.name} finished ${ordinal(pos)} with ${t[pos - 1].pts} points.` });
-    if (pos <= 2) {
-      game.news.push({ week: game.week, text: 'That is a promotion place, but the Shire League is still being built by drunk dwarves. You stay in the Village League for now.' });
+    const moves = seasonMoves(game);
+    const mine = moves.find(m => m.id === 'user');
+    if (mine) {
+      const to = LEAGUES[mine.to - 1].name;
+      game.news.push({ week: game.week, text: mine.to > mine.from
+        ? `PROMOTED! ${game.club.name} will play in the ${to} next season. The village has not been this drunk since the plague ended.`
+        : `Relegated. ${game.club.name} go down to the ${to}. The chairman has locked himself in the pig sty.` });
+    } else if (pos === 1 && !LEAGUES[l.level - 1].up) {
+      game.news.push({ week: game.week, text: `${game.club.name} are the best club in the land, for now. The Kingdom League is still being built.` });
     }
-    game.lastSeason = { season: game.season, position: pos, points: t[pos - 1].pts, champion: champ.name };
+    for (const m of moves.filter(m => m.id !== 'user')) {
+      if (m.from === l.level || m.to === l.level) game.news.push({ week: game.week, text: `${m.name} ${m.to > m.from ? 'go up to' : 'go down to'} the ${LEAGUES[m.to - 1].name}.` });
+    }
+    game.lastSeason = { season: game.season, league: l.name, level: l.level, position: pos, points: t[pos - 1].pts, champion: champ.name, size: t.length, moves, to: mine ? mine.to : l.level };
   }
 }
 
@@ -353,23 +469,53 @@ export function startNewSeason(game, data, kits) {
   game.season++;
   const age = c => c.players.forEach(p => {
     p.age++; p.seasonYellows = 0; delete p.suspended;
-    if (p.season) { p.history = p.history || []; p.history.push({ season: game.season - 1, club: c.name, ...p.season }); }
-    p.season = blankStats();
+    if (p.season?.apps) {
+      p.history = p.history || [];
+      p.history.push({ season: game.season - 1, club: c.name, ...p.season });
+      if (!c.isUser) p.history = p.history.slice(-3); // computer clubs keep a short memory, to keep the save small
+    }
+    // Computer players get their season stats when they first play a match the user can see.
+    if (c.isUser) p.season = blankStats(); else delete p.season;
   });
   age(club(game, 'user'));
-  const l = game.league;
-  for (const c of l.clubs) age(c);
+  const old = [game.league, ...game.others];
+  for (const l of old) for (const c of l.clubs) age(c);
   const r = rng((game.seed + game.season * 7907 + 3) >>> 0);
-  l.history = l.history || [];
-  l.history.push({ season: game.season - 1, table: table(game).map(r => ({ id: r.id, name: r.name, pts: r.pts, gd: r.gd })) });
-  l.round = 0;
-  l.results = [];
-  l.teamStats = {};
-  l.fixtures = makeFixtures(r, ['user', ...l.clubs.map(c => c.id)]);
+
+  // Remember the final table of the user's league.
+  game.leagueHistory = game.leagueHistory || [];
+  game.leagueHistory.push({ season: game.season - 1, league: game.league.name, table: table(game).map(x => ({ id: x.id, name: x.name, pts: x.pts, gd: x.gd })) });
+
+  // Promotion and relegation.
+  const moves = game.lastSeason?.moves || [];
+  const levelOf = {};
+  const byId = { user: null };
+  for (const l of old) {
+    for (const c of l.clubs) { levelOf[c.id] = l.level; byId[c.id] = c; }
+    if (l === game.league) levelOf.user = l.level;
+  }
+  for (const m of moves) levelOf[m.id] = m.to;
+  // Promoted computer clubs spend their prize money on the squad.
+  for (const m of moves) {
+    if (m.id === 'user' || m.to < m.from) continue;
+    for (const p of byId[m.id].players) for (const k of ['PAC', 'STR', 'TEC', 'SHO', 'DEF', 'GK']) if (r() < 0.35) p.stats[k] = Math.min(20, p.stats[k] + 1);
+  }
+  const userLevel = levelOf.user;
+  const leagues = [];
+  for (const L of LEAGUES) {
+    const ids = Object.keys(levelOf).filter(id => levelOf[id] === L.level);
+    const clubs = ids.filter(id => id !== 'user').map(id => byId[id]);
+    if (L.level === userLevel) {
+      game.league = { level: L.level, name: L.name, clubs, round: 0, results: [], teamStats: {}, fixtures: makeFixtures(r, ['user', ...clubs.map(c => c.id)]) };
+    } else {
+      leagues.push({ level: L.level, name: L.name, clubs, round: 0, results: [], fixtures: makeFixtures(r, clubs.map(c => c.id)) });
+    }
+  }
+  game.others = leagues;
   game.week = 1;
   game.date = seasonStart(game.season);
   game.seasonOver = false;
-  game.news.push({ week: 1, text: `Season ${game.season} of the ${l.name} begins. Everyone is a year older, and some of them even a year wiser.` });
+  game.news.push({ week: 1, text: `Season ${game.season} of the ${game.league.name} begins. ${game.league.clubs.length + 1} clubs, ${rounds(game)} rounds. Everyone is a year older, and some of them even a year wiser.` });
 }
 
 export function ordinal(n) {

@@ -1,10 +1,66 @@
 {
-  "versatile": { "name": "Versatile", "desc": "Plays any position without penalty." },
-  "stubborn": { "name": "Stubborn", "desc": "+2 when standing firm in a duel. Hard to knock off the ball." },
-  "fleetfoot": { "name": "Fleetfoot", "desc": "+3 PAC on counter-attacks." },
-  "lucky": { "name": "Lucky", "desc": "May reroll one failed d20 per match." },
-  "brutal_tackle": { "name": "Brutal Tackle", "desc": "BRU counts double in tackles. More cards, more blood." },
-  "dirty_trick": { "name": "Dirty Trick", "desc": "Once per half, tries to fool the referee into a free kick or penalty." },
-  "regeneration": { "name": "Regeneration", "desc": "Light injuries heal during the match. Only fire leaves a lasting mark." },
-  "stoneskin": { "name": "Stoneskin", "desc": "Cannot be injured by tackles. Loses PAC in the rain." }
+ "versatile": {
+  "name": "Versatile",
+  "desc": "Plays any position without penalty."
+ },
+ "stubborn": {
+  "name": "Stubborn",
+  "desc": "+2 when standing firm in a duel. Hard to knock off the ball."
+ },
+ "fleetfoot": {
+  "name": "Fleetfoot",
+  "desc": "+3 PAC on counter-attacks."
+ },
+ "lucky": {
+  "name": "Lucky",
+  "desc": "May reroll one failed d20 per match."
+ },
+ "brutal_tackle": {
+  "name": "Brutal Tackle",
+  "desc": "BRU counts double in tackles. More cards, more blood."
+ },
+ "dirty_trick": {
+  "name": "Dirty Trick",
+  "desc": "Once per half, tries to fool the referee into a free kick or penalty."
+ },
+ "regeneration": {
+  "name": "Regeneration",
+  "desc": "Light injuries heal during the match. Only fire leaves a lasting mark."
+ },
+ "stoneskin": {
+  "name": "Stoneskin",
+  "desc": "Cannot be injured by tackles. Loses PAC in the rain."
+ },
+ "tinker": {
+  "name": "Tinker",
+  "desc": "+2 on free kicks, penalties and corners. Always has a gadget in his sock."
+ },
+ "formation_drill": {
+  "name": "Formation Drill",
+  "desc": "+1 when defending for every other hobgoblin on the pitch (max +3)."
+ },
+ "pack_tactics": {
+  "name": "Pack Tactics",
+  "desc": "+1 on every roll while another kobold is on the pitch."
+ },
+ "blood_frenzy": {
+  "name": "Blood Frenzy",
+  "desc": "Once blood has been spilled in the match: +3 on every roll, and even less discipline."
+ },
+ "thick_hide": {
+  "name": "Thick Hide",
+  "desc": "Injuries from tackles are usually one level lighter."
+ },
+ "charge": {
+  "name": "Charge",
+  "desc": "+5 when running at a defender. -3 when he has to stand and defend."
+ },
+ "gallop": {
+  "name": "Gallop",
+  "desc": "+3 with Direct tempo. -2 with Slow build-up: too many legs in a crowd."
+ },
+ "wall_of_flesh": {
+  "name": "Wall of Flesh",
+  "desc": "+3 when defending a duel. Shooters lose 1 while he stands in defence."
+ }
 }

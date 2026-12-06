@@ -850,3 +850,31 @@ th.sorted::after { content: ''; display: inline-block; width: 16px; height: 16px
   #app.shell .bottomnav { border-image: none; border-width: 0 var(--px) 0 0; border-color: var(--edge); background: #2a2017; }
   #app.shell .bottomnav button.active { background: #3e2d21; box-shadow: inset 4px 0 0 var(--gold); color: var(--gold); }
 }
+
+/* Chemistry */
+.good { color: #8fc45a; }
+.chem-value { font-size: 18px; margin: 4px 0 8px; }
+.chem-value b { font-size: 26px; margin-right: 6px; }
+.chem h3 { font-size: 14px; color: var(--muted); margin: 10px 0 4px; }
+.chem-list { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.chem-list li { padding: 3px 0; }
+.chem-list li span:first-child { display: inline-block; min-width: 46px; }
+
+/* League zones and the pyramid */
+.ltable tr.z-up td:first-child { box-shadow: inset 4px 0 0 var(--grass); }
+.ltable tr.z-down td:first-child { box-shadow: inset 4px 0 0 var(--blood-hi); }
+.zone-key { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: middle; }
+.zone-key.up { background: var(--grass); }
+.zone-key.down { background: var(--blood-hi); margin-right: 8px; }
+.ltable.compact { font-size: 13px; }
+.pyramid { display: grid; gap: 0 20px; }
+@media (min-width: 1000px) { .pyramid { grid-template-columns: repeat(3, 1fr); align-items: start; } }
+.pyramid .mine { border-image-source: url(../assets/ui/k_panel_sel.png); }
+
+/* Transfer market */
+.gold-text { color: var(--gold); }
+.offer-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-bottom: 2px dashed var(--edge); }
+.offer-row:last-of-type { border-bottom: none; }
+.offer-btns { display: flex; gap: 8px; }
+.offer-btns .btn { margin: 0; }
+.league-tabs button { white-space: nowrap; }

@@ -1,34 +1,442 @@
 {
-  "human": {
-    "first": ["Aldric", "Bram", "Cedric", "Edwin", "Gareth", "Hugo", "Jory", "Osric", "Piers", "Rowan", "Tobin", "Wat", "Ned", "Hal", "Godric", "Bertram", "Ulric", "Colm"],
-    "last": ["Ashdown", "Barrow", "Cobb", "Fenwick", "Hale", "Marsh", "Millward", "Thatcher", "Wainwright", "Cole", "Dunmore", "Plough", "Ruddock", "Stack"]
-  },
-  "dwarf": {
-    "first": ["Thrain", "Borin", "Durgan", "Hargin", "Kili", "Moradin", "Orsik", "Rurik", "Tordek", "Vondal", "Baern", "Gimrik", "Dolgrin"],
-    "last": ["Ironbelly", "Stonefist", "Anvilbeard", "Deepdelver", "Hammerhand", "Coppervein", "Granitejaw", "Ironhelm", "Ale-Barrel"]
-  },
-  "elf": {
-    "first": ["Aelar", "Caelynn", "Erevan", "Galinndan", "Ivellios", "Lucan", "Naivara", "Riardon", "Soveliss", "Thamior", "Varis", "Mialee"],
-    "last": ["Silverleaf", "Moonwhisper", "Starbreeze", "Amakiir", "Galanodel", "Holimion", "Nailo", "Siannodel", "Xiloscient"]
-  },
-  "halfling": {
-    "first": ["Alton", "Cade", "Eldon", "Finnan", "Garret", "Lyle", "Merric", "Milo", "Osborn", "Perrin", "Roscoe", "Wellby"],
-    "last": ["Brushgather", "Goodbarrel", "Greenbottle", "Hilltopple", "Tealeaf", "Thorngage", "Underbough", "Puddlefoot"]
-  },
-  "orc": {
-    "first": ["Grukk", "Dench", "Feng", "Gell", "Holg", "Imsh", "Krusk", "Mhurren", "Ront", "Shump", "Thokk", "Urzul", "Brakk"],
-    "last": ["Skullsplitter", "Bonecrusher", "Gutripper", "Ironjaw", "Bloodfang", "Shinbreaker", "Neckbiter", "Mudstomper"]
-  },
-  "goblin": {
-    "first": ["Snikkit", "Grizzle", "Nob", "Skab", "Fizzwick", "Rotgut", "Snot", "Gibbit", "Wazzle", "Krik", "Sneb", "Pox"],
-    "last": ["the Quick", "Ankle-Biter", "Two-Teeth", "Pocketpicker", "No-Nose", "Ditchrunner", "the Liar", "Fleabag"]
-  },
-  "troll": {
-    "first": ["Gorm", "Hrungnir", "Brug", "Oggle", "Mugg", "Thrask", "Uld", "Krog", "Bolm"],
-    "last": ["Bridgekeeper", "Mosshide", "Bogsucker", "Rockgnaw", "the Unkillable", "Stinkfoot", "Longarms"]
-  },
-  "golem": {
-    "first": ["Slab", "Pebble", "Cairn", "Basalt", "Lintel", "Flint", "Menhir", "Cobble", "Quarry"],
-    "last": ["Mk I", "Mk II", "Mk III", "the Unmoved", "of the Old Wall", "the Patient", "the Doorstop"]
-  }
+ "human": {
+  "first": [
+   "Aldric",
+   "Bram",
+   "Cedric",
+   "Edwin",
+   "Gareth",
+   "Hugo",
+   "Jory",
+   "Osric",
+   "Piers",
+   "Rowan",
+   "Tobin",
+   "Wat",
+   "Ned",
+   "Hal",
+   "Godric",
+   "Bertram",
+   "Ulric",
+   "Colm"
+  ],
+  "last": [
+   "Ashdown",
+   "Barrow",
+   "Cobb",
+   "Fenwick",
+   "Hale",
+   "Marsh",
+   "Millward",
+   "Thatcher",
+   "Wainwright",
+   "Cole",
+   "Dunmore",
+   "Plough",
+   "Ruddock",
+   "Stack"
+  ]
+ },
+ "dwarf": {
+  "first": [
+   "Thrain",
+   "Borin",
+   "Durgan",
+   "Hargin",
+   "Kili",
+   "Moradin",
+   "Orsik",
+   "Rurik",
+   "Tordek",
+   "Vondal",
+   "Baern",
+   "Gimrik",
+   "Dolgrin"
+  ],
+  "last": [
+   "Ironbelly",
+   "Stonefist",
+   "Anvilbeard",
+   "Deepdelver",
+   "Hammerhand",
+   "Coppervein",
+   "Granitejaw",
+   "Ironhelm",
+   "Ale-Barrel"
+  ]
+ },
+ "elf": {
+  "first": [
+   "Aelar",
+   "Caelynn",
+   "Erevan",
+   "Galinndan",
+   "Ivellios",
+   "Lucan",
+   "Naivara",
+   "Riardon",
+   "Soveliss",
+   "Thamior",
+   "Varis",
+   "Mialee"
+  ],
+  "last": [
+   "Silverleaf",
+   "Moonwhisper",
+   "Starbreeze",
+   "Amakiir",
+   "Galanodel",
+   "Holimion",
+   "Nailo",
+   "Siannodel",
+   "Xiloscient"
+  ]
+ },
+ "halfling": {
+  "first": [
+   "Alton",
+   "Cade",
+   "Eldon",
+   "Finnan",
+   "Garret",
+   "Lyle",
+   "Merric",
+   "Milo",
+   "Osborn",
+   "Perrin",
+   "Roscoe",
+   "Wellby"
+  ],
+  "last": [
+   "Brushgather",
+   "Goodbarrel",
+   "Greenbottle",
+   "Hilltopple",
+   "Tealeaf",
+   "Thorngage",
+   "Underbough",
+   "Puddlefoot"
+  ]
+ },
+ "orc": {
+  "first": [
+   "Grukk",
+   "Dench",
+   "Feng",
+   "Gell",
+   "Holg",
+   "Imsh",
+   "Krusk",
+   "Mhurren",
+   "Ront",
+   "Shump",
+   "Thokk",
+   "Urzul",
+   "Brakk"
+  ],
+  "last": [
+   "Skullsplitter",
+   "Bonecrusher",
+   "Gutripper",
+   "Ironjaw",
+   "Bloodfang",
+   "Shinbreaker",
+   "Neckbiter",
+   "Mudstomper"
+  ]
+ },
+ "goblin": {
+  "first": [
+   "Snikkit",
+   "Grizzle",
+   "Nob",
+   "Skab",
+   "Fizzwick",
+   "Rotgut",
+   "Snot",
+   "Gibbit",
+   "Wazzle",
+   "Krik",
+   "Sneb",
+   "Pox"
+  ],
+  "last": [
+   "the Quick",
+   "Ankle-Biter",
+   "Two-Teeth",
+   "Pocketpicker",
+   "No-Nose",
+   "Ditchrunner",
+   "the Liar",
+   "Fleabag"
+  ]
+ },
+ "troll": {
+  "first": [
+   "Gorm",
+   "Hrungnir",
+   "Brug",
+   "Oggle",
+   "Mugg",
+   "Thrask",
+   "Uld",
+   "Krog",
+   "Bolm"
+  ],
+  "last": [
+   "Bridgekeeper",
+   "Mosshide",
+   "Bogsucker",
+   "Rockgnaw",
+   "the Unkillable",
+   "Stinkfoot",
+   "Longarms"
+  ]
+ },
+ "golem": {
+  "first": [
+   "Slab",
+   "Pebble",
+   "Cairn",
+   "Basalt",
+   "Lintel",
+   "Flint",
+   "Menhir",
+   "Cobble",
+   "Quarry"
+  ],
+  "last": [
+   "Mk I",
+   "Mk II",
+   "Mk III",
+   "the Unmoved",
+   "of the Old Wall",
+   "the Patient",
+   "the Doorstop"
+  ]
+ },
+ "gnome": {
+  "first": [
+   "Fizzlebert",
+   "Nimbo",
+   "Tinkletop",
+   "Bramblewick",
+   "Pip",
+   "Orlo",
+   "Gimble",
+   "Zook",
+   "Wizzle",
+   "Bodkin",
+   "Fennick",
+   "Toddle"
+  ],
+  "last": [
+   "Cogsworth",
+   "Sparkspindle",
+   "Gearloose",
+   "Copperkettle",
+   "Boltbottom",
+   "Fiddlewick",
+   "Springheel",
+   "Ticktock",
+   "Brassbuckle",
+   "Wobblegear"
+  ]
+ },
+ "hobgoblin": {
+  "first": [
+   "Krag",
+   "Varzhul",
+   "Dregor",
+   "Malkesh",
+   "Thurg",
+   "Zorath",
+   "Bolgar",
+   "Hesk",
+   "Garruk",
+   "Vorn",
+   "Ulgrin",
+   "Drask"
+  ],
+  "last": [
+   "Ironrank",
+   "the Drillmaster",
+   "Spearline",
+   "Shieldwall",
+   "the Grim",
+   "Bloodoath",
+   "the Sergeant",
+   "Stonestep",
+   "Halfhelm",
+   "the Orderly"
+  ]
+ },
+ "kobold": {
+  "first": [
+   "Yip",
+   "Skritch",
+   "Meepo",
+   "Tazz",
+   "Kix",
+   "Snek",
+   "Rikrik",
+   "Dekk",
+   "Pib",
+   "Zazz",
+   "Krik",
+   "Nibs"
+  ],
+  "last": [
+   "Trapmaker",
+   "Tunneltail",
+   "Shinykeeper",
+   "Rockbiter",
+   "the Small",
+   "Dragonfan",
+   "Mineshaft",
+   "Quicktail",
+   "Pebblepouch",
+   "the Loud"
+  ]
+ },
+ "gnoll": {
+  "first": [
+   "Yeenok",
+   "Gharr",
+   "Krull",
+   "Shriek",
+   "Rakk",
+   "Hyrak",
+   "Gnash",
+   "Vuul",
+   "Kekk",
+   "Skarr",
+   "Hrrm",
+   "Yip-Yip"
+  ],
+  "last": [
+   "Bonecruncher",
+   "the Laughing",
+   "Marrowgnaw",
+   "Fleshripper",
+   "Carrion",
+   "Howltooth",
+   "the Mangy",
+   "Gutsniffer",
+   "Redmaw",
+   "Ribchewer"
+  ]
+ },
+ "lizardfolk": {
+  "first": [
+   "Sslith",
+   "Ixtal",
+   "Kesh",
+   "Thrask",
+   "Zhaal",
+   "Ssarn",
+   "Ochk",
+   "Vessk",
+   "Ruuth",
+   "Tsissk",
+   "Krell",
+   "Ashk"
+  ],
+  "last": [
+   "Swampwalker",
+   "Coldblood",
+   "Mudscale",
+   "Reedtail",
+   "the Patient",
+   "Stillwater",
+   "Bogfang",
+   "Greenhide",
+   "Eggkeeper",
+   "Fenrunner"
+  ]
+ },
+ "minotaur": {
+  "first": [
+   "Brutus",
+   "Thoros",
+   "Gorrak",
+   "Asterion",
+   "Bram",
+   "Moorg",
+   "Taurok",
+   "Haldor",
+   "Kragg",
+   "Bullock",
+   "Druum",
+   "Ox"
+  ],
+  "last": [
+   "Hornbreaker",
+   "the Bull",
+   "Ironhoof",
+   "Mazeborn",
+   "Gorehorn",
+   "Stampede",
+   "the Labyrinth",
+   "Ringnose",
+   "Thunderhoof",
+   "Bellower"
+  ]
+ },
+ "centaur": {
+  "first": [
+   "Chiron",
+   "Pholus",
+   "Aelric",
+   "Thessaly",
+   "Dorian",
+   "Cyllar",
+   "Eurytus",
+   "Orion",
+   "Halvar",
+   "Nessus",
+   "Brennan",
+   "Lykos"
+  ],
+  "last": [
+   "Swiftmane",
+   "Oakhoof",
+   "Windrunner",
+   "Starshod",
+   "Longstride",
+   "Meadowborn",
+   "Greymane",
+   "Thunderflank",
+   "Hillgallop",
+   "Brightfetlock"
+  ]
+ },
+ "ogre": {
+  "first": [
+   "Grub",
+   "Mog",
+   "Ugg",
+   "Thog",
+   "Blort",
+   "Gurt",
+   "Bonk",
+   "Lunk",
+   "Hurg",
+   "Dunk",
+   "Glob",
+   "Mung"
+  ],
+  "last": [
+   "Bellybasher",
+   "Dinnerplate",
+   "the Hungry",
+   "Thickskull",
+   "Gutbucket",
+   "Boulderbum",
+   "Snoutsnorter",
+   "the Big",
+   "Pigswallow",
+   "Knucklewalker"
+  ]
+ }
 }

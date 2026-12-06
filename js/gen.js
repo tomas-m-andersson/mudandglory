@@ -54,7 +54,7 @@ export function overall(p) {
 export const wageFor = (ovr, race) => Math.max(3, Math.round((ovr * ovr / 12) * race.wage));
 
 export function makePlayer(r, data, pos, id, quality = 0) {
-  const race = pickWeighted(r, data.races.filter(x => x.positions[pos] > 0).map(x => [x, x.positions[pos]]));
+  const race = pickWeighted(r, data.races.filter(x => x.positions[pos] > 0).map(x => [x, x.positions[pos] * (x.rarity ?? 1)]));
   const names = data.names[race.id];
   const stats = {};
   for (const k of STATS) {
@@ -82,10 +82,10 @@ export function makePlayer(r, data, pos, id, quality = 0) {
 }
 
 // 18 players: 2 GK, 6 DEF, 6 MID, 4 FWD.
-export function makeSquad(r, data) {
+export function makeSquad(r, data, quality = -1) {
   const slots = [...Array(2).fill('GK'), ...Array(6).fill('DEF'), ...Array(6).fill('MID'), ...Array(4).fill('FWD')];
   return slots.map((pos, i) => {
-    const p = makePlayer(r, data, pos, `p${i + 1}`, -1);
+    const p = makePlayer(r, data, pos, `p${i + 1}`, quality);
     p.contract.seasons = int(r, 2, 4);
     return p;
   });

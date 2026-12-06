@@ -1,50 +1,18 @@
 [
-  {
-    "id": "human", "name": "Human", "plural": "Humans",
-    "base": { "PAC": 8, "STR": 8, "TEC": 8, "SHO": 8, "DEF": 8, "GK": 7, "STA": 8, "BRU": 7, "DIS": 9, "ARC": 3 },
-    "positions": { "GK": 2, "DEF": 3, "MID": 4, "FWD": 3 },
-    "trait": "versatile", "age": [17, 34], "wage": 1.0
-  },
-  {
-    "id": "dwarf", "name": "Dwarf", "plural": "Dwarves",
-    "base": { "PAC": 5, "STR": 11, "TEC": 7, "SHO": 7, "DEF": 12, "GK": 8, "STA": 12, "BRU": 9, "DIS": 10, "ARC": 2 },
-    "positions": { "GK": 2, "DEF": 5, "MID": 2, "FWD": 1 },
-    "trait": "stubborn", "age": [40, 160], "wage": 1.3
-  },
-  {
-    "id": "elf", "name": "Elf", "plural": "Elves",
-    "base": { "PAC": 12, "STR": 5, "TEC": 11, "SHO": 9, "DEF": 6, "GK": 7, "STA": 8, "BRU": 4, "DIS": 9, "ARC": 6 },
-    "positions": { "GK": 1, "DEF": 1, "MID": 4, "FWD": 4 },
-    "trait": "fleetfoot", "age": [90, 400], "wage": 1.4
-  },
-  {
-    "id": "halfling", "name": "Halfling", "plural": "Halflings",
-    "base": { "PAC": 8, "STR": 4, "TEC": 11, "SHO": 8, "DEF": 7, "GK": 6, "STA": 9, "BRU": 3, "DIS": 12, "ARC": 2 },
-    "positions": { "GK": 0, "DEF": 1, "MID": 5, "FWD": 2 },
-    "trait": "lucky", "age": [20, 60], "wage": 0.9
-  },
-  {
-    "id": "orc", "name": "Orc", "plural": "Orcs",
-    "base": { "PAC": 8, "STR": 13, "TEC": 5, "SHO": 9, "DEF": 9, "GK": 5, "STA": 10, "BRU": 13, "DIS": 4, "ARC": 1 },
-    "positions": { "GK": 1, "DEF": 3, "MID": 2, "FWD": 4 },
-    "trait": "brutal_tackle", "age": [15, 30], "wage": 1.0
-  },
-  {
-    "id": "goblin", "name": "Goblin", "plural": "Goblins",
-    "base": { "PAC": 12, "STR": 4, "TEC": 8, "SHO": 7, "DEF": 5, "GK": 5, "STA": 8, "BRU": 7, "DIS": 3, "ARC": 2 },
-    "positions": { "GK": 0, "DEF": 1, "MID": 3, "FWD": 3 },
-    "trait": "dirty_trick", "age": [10, 22], "wage": 0.6
-  },
-  {
-    "id": "troll", "name": "Troll", "plural": "Trolls",
-    "base": { "PAC": 6, "STR": 14, "TEC": 3, "SHO": 6, "DEF": 10, "GK": 6, "STA": 13, "BRU": 12, "DIS": 4, "ARC": 1 },
-    "positions": { "GK": 1, "DEF": 4, "MID": 0, "FWD": 1 },
-    "trait": "regeneration", "age": [25, 90], "wage": 1.2
-  },
-  {
-    "id": "golem", "name": "Stone Golem", "plural": "Stone Golems",
-    "base": { "PAC": 2, "STR": 15, "TEC": 3, "SHO": 3, "DEF": 9, "GK": 13, "STA": 15, "BRU": 6, "DIS": 14, "ARC": 1 },
-    "positions": { "GK": 5, "DEF": 1, "MID": 0, "FWD": 0 },
-    "trait": "stoneskin", "age": [1, 300], "wage": 1.1
-  }
+  {"id": "human", "name": "Human", "plural": "Humans", "base": {"PAC": 8, "STR": 8, "TEC": 8, "SHO": 8, "DEF": 8, "GK": 7, "STA": 8, "BRU": 7, "DIS": 9, "ARC": 3}, "positions": {"GK": 2, "DEF": 3, "MID": 4, "FWD": 3}, "trait": "versatile", "age": [17, 34], "wage": 1.0, "rarity": 1.0},
+  {"id": "dwarf", "name": "Dwarf", "plural": "Dwarves", "base": {"PAC": 5, "STR": 11, "TEC": 7, "SHO": 7, "DEF": 12, "GK": 8, "STA": 12, "BRU": 9, "DIS": 10, "ARC": 2}, "positions": {"GK": 2, "DEF": 5, "MID": 2, "FWD": 1}, "trait": "stubborn", "age": [40, 160], "wage": 1.3, "rarity": 1.0},
+  {"id": "elf", "name": "Elf", "plural": "Elves", "base": {"PAC": 12, "STR": 5, "TEC": 11, "SHO": 9, "DEF": 6, "GK": 7, "STA": 8, "BRU": 4, "DIS": 9, "ARC": 6}, "positions": {"GK": 1, "DEF": 1, "MID": 4, "FWD": 4}, "trait": "fleetfoot", "age": [90, 400], "wage": 1.4, "rarity": 1.0},
+  {"id": "halfling", "name": "Halfling", "plural": "Halflings", "base": {"PAC": 8, "STR": 4, "TEC": 11, "SHO": 8, "DEF": 7, "GK": 6, "STA": 9, "BRU": 3, "DIS": 12, "ARC": 2}, "positions": {"GK": 0, "DEF": 1, "MID": 5, "FWD": 2}, "trait": "lucky", "age": [20, 60], "wage": 0.9, "rarity": 1.0},
+  {"id": "orc", "name": "Orc", "plural": "Orcs", "base": {"PAC": 8, "STR": 13, "TEC": 5, "SHO": 9, "DEF": 9, "GK": 5, "STA": 10, "BRU": 13, "DIS": 4, "ARC": 1}, "positions": {"GK": 1, "DEF": 3, "MID": 2, "FWD": 4}, "trait": "brutal_tackle", "age": [15, 30], "wage": 1.0, "rarity": 1.0},
+  {"id": "goblin", "name": "Goblin", "plural": "Goblins", "base": {"PAC": 12, "STR": 4, "TEC": 8, "SHO": 7, "DEF": 5, "GK": 5, "STA": 8, "BRU": 7, "DIS": 3, "ARC": 2}, "positions": {"GK": 0, "DEF": 1, "MID": 3, "FWD": 3}, "trait": "dirty_trick", "age": [10, 22], "wage": 0.6, "rarity": 1.0},
+  {"id": "troll", "name": "Troll", "plural": "Trolls", "base": {"PAC": 6, "STR": 14, "TEC": 3, "SHO": 6, "DEF": 10, "GK": 6, "STA": 13, "BRU": 12, "DIS": 4, "ARC": 1}, "positions": {"GK": 1, "DEF": 4, "MID": 0, "FWD": 1}, "trait": "regeneration", "age": [25, 90], "wage": 1.2, "rarity": 0.6},
+  {"id": "golem", "name": "Stone Golem", "plural": "Stone Golems", "base": {"PAC": 2, "STR": 15, "TEC": 3, "SHO": 3, "DEF": 9, "GK": 13, "STA": 15, "BRU": 6, "DIS": 14, "ARC": 1}, "positions": {"GK": 5, "DEF": 1, "MID": 0, "FWD": 0}, "trait": "stoneskin", "age": [1, 300], "wage": 1.1, "rarity": 0.6},
+  {"id": "gnome", "name": "Gnome", "plural": "Gnomes", "base": {"PAC": 7, "STR": 3, "TEC": 12, "SHO": 8, "DEF": 6, "GK": 6, "STA": 8, "BRU": 3, "DIS": 10, "ARC": 10}, "positions": {"GK": 0, "DEF": 1, "MID": 5, "FWD": 2}, "trait": "tinker", "age": [25, 200], "wage": 1.0, "rarity": 0.7},
+  {"id": "hobgoblin", "name": "Hobgoblin", "plural": "Hobgoblins", "base": {"PAC": 8, "STR": 10, "TEC": 5, "SHO": 7, "DEF": 12, "GK": 7, "STA": 10, "BRU": 8, "DIS": 12, "ARC": 2}, "positions": {"GK": 1, "DEF": 5, "MID": 2, "FWD": 1}, "trait": "formation_drill", "age": [16, 45], "wage": 1.0, "rarity": 0.7},
+  {"id": "kobold", "name": "Kobold", "plural": "Kobolds", "base": {"PAC": 11, "STR": 3, "TEC": 8, "SHO": 7, "DEF": 6, "GK": 5, "STA": 9, "BRU": 5, "DIS": 6, "ARC": 3}, "positions": {"GK": 0, "DEF": 1, "MID": 4, "FWD": 2}, "trait": "pack_tactics", "age": [6, 20], "wage": 0.5, "rarity": 0.8},
+  {"id": "gnoll", "name": "Gnoll", "plural": "Gnolls", "base": {"PAC": 11, "STR": 9, "TEC": 6, "SHO": 9, "DEF": 6, "GK": 4, "STA": 9, "BRU": 13, "DIS": 3, "ARC": 2}, "positions": {"GK": 0, "DEF": 1, "MID": 2, "FWD": 5}, "trait": "blood_frenzy", "age": [8, 25], "wage": 0.9, "rarity": 0.6},
+  {"id": "lizardfolk", "name": "Lizardfolk", "plural": "Lizardfolk", "base": {"PAC": 8, "STR": 10, "TEC": 5, "SHO": 6, "DEF": 12, "GK": 8, "STA": 13, "BRU": 8, "DIS": 9, "ARC": 2}, "positions": {"GK": 2, "DEF": 4, "MID": 4, "FWD": 1}, "trait": "thick_hide", "age": [10, 50], "wage": 1.0, "rarity": 0.6},
+  {"id": "minotaur", "name": "Minotaur", "plural": "Minotaurs", "base": {"PAC": 9, "STR": 15, "TEC": 4, "SHO": 10, "DEF": 8, "GK": 3, "STA": 11, "BRU": 14, "DIS": 4, "ARC": 1}, "positions": {"GK": 0, "DEF": 2, "MID": 1, "FWD": 4}, "trait": "charge", "age": [18, 60], "wage": 1.4, "rarity": 0.3},
+  {"id": "centaur", "name": "Centaur", "plural": "Centaurs", "base": {"PAC": 14, "STR": 10, "TEC": 7, "SHO": 8, "DEF": 6, "GK": 2, "STA": 13, "BRU": 6, "DIS": 8, "ARC": 3}, "positions": {"GK": 0, "DEF": 1, "MID": 3, "FWD": 3}, "trait": "gallop", "age": [20, 80], "wage": 1.3, "rarity": 0.3},
+  {"id": "ogre", "name": "Ogre", "plural": "Ogres", "base": {"PAC": 3, "STR": 16, "TEC": 3, "SHO": 5, "DEF": 11, "GK": 9, "STA": 10, "BRU": 12, "DIS": 3, "ARC": 1}, "positions": {"GK": 2, "DEF": 5, "MID": 0, "FWD": 1}, "trait": "wall_of_flesh", "age": [20, 60], "wage": 1.2, "rarity": 0.3}
 ]

@@ -1,13 +1,14 @@
 import { STATS, STAT_NAMES, POSITIONS, POS_NAMES, rng, overall, makeSquad, villageName, clubName, wageFor } from './gen.js';
 import { loadSettings, saveSettings, loadGame, saveGame, deleteGame, fmtDateTime, isValidSave } from './state.js';
 import { ghLoad, ghSave } from './github.js';
+import { pruneBonds } from './chem.js';
 import { initArt, preload, PLAYER_SHEETS, faceHTML, crestHTML, spriteHTML, hydrate, iconHTML, trophyHTML, chairmanHTML, emblemHTML, pitchFor } from './art.js';
 import { FOCUS, INTENSITY, DEFAULT_TRAINING, needFor, capFor } from './training.js';
-import { ARENAS, SQUAD_MAX, SQUAD_MIN, TICKET, ALE, SPONSOR, TAVERN_COST, PRIZES, DEBT_LIMIT, money, wageBill, upkeep, demand, startBuilding, checkConstruction, constructionDate, releaseCost, extendOffer, seasonContracts, recruitPool, signPlayer } from './club.js';
-import { topUpSquad, createLeague, startNewSeason, userFixture, table, ROUNDS, ordinal, hasPlayed, awayKit, club as getClub, fixtureDate, seasonStart, seasonEnd, addDays, weekday, dayLabel, MONTHS, WEEKDAYS } from './league.js';
+import { ARENAS, SQUAD_MAX, SQUAD_MIN, TICKET, ALE, sponsorFor, prizeFor, TAVERN_COST, DEBT_LIMIT, money, wageBill, upkeep, demand, startBuilding, checkConstruction, constructionDate, releaseCost, extendOffer, seasonContracts, recruitPool, tryoutPool, bookTryouts, TRYOUT_COST, marketPool, marketPlayer, buyPlayer, acceptOffer, transferValue, signPlayer } from './club.js';
+import { ensurePyramid, leagueTable, zone, LEAGUES, topUpSquad, createLeague, startNewSeason, userFixture, table, rounds, ordinal, hasPlayed, awayKit, club as getClub, fixtureDate, seasonStart, seasonEnd, addDays, weekday, dayLabel, MONTHS, WEEKDAYS } from './league.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.8.2';
+const VERSION = '0.9.0';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -48,7 +49,10 @@ function migrate(g) {
   }
   g.training = { ...DEFAULT_TRAINING, ...(g.training || {}), individual: { ...(g.training?.individual || {}) } };
   if (g.league && !g.date) {
-    g.date = g.seasonOver ? addDays(seasonEnd(g.season), 1) : g.league.round === 0 ? seasonStart(g.season) : addDays(fixtureDate(g.season, g.league.round - 1), 2);
+    g.date = g.seasonOver ? addDays(seasonEnd(g.season, g.league.clubs.length * 2), 1) : g.league.round === 0 ? seasonStart(g.season) : addDays(fixtureDate(g.season, g.league.round - 1), 2);
+  }
+  if (g.league && ensurePyramid(g, data, KITS)) {
+    g.news.push({ week: g.week, text: 'The Shire League and the County Division have opened. Finish in the top two to go up.' });
   }
   if (!g.league) {
     // Saves from before the league: drop any friendly in progress and start the league.
@@ -262,6 +266,7 @@ function nextMatchCard() {
     const ls = game.lastSeason || {};
     return `<div class="season-over">${trophyHTML(96)}<div><h2>Season ${game.season} is over</h2>
       <p>You finished <strong>${ordinal(ls.position)}</strong> with ${ls.points} points. ${ls.position === 1 ? 'Champions!' : `Champions: ${esc(ls.champion)}.`}</p>
+      ${ls.to && ls.to !== ls.level ? `<p class="${ls.to > ls.level ? 'good' : 'injured'}"><strong>${ls.to > ls.level ? 'Promoted' : 'Relegated'}:</strong> next season you play in the ${esc(LEAGUES[ls.to - 1].name)}.</p>` : ''}
       ${(() => { const exp = game.players.filter(p => p.contract.seasons === 1); return exp.length ? `<p class="small">These contracts end when the new season starts: ${exp.map(p => `<a href="#/player/${p.id}">${esc(p.name)}</a>`).join(', ')}. Open a player to extend his contract.</p>` : ''; })()}
       <div class="row-buttons">${reportBtn}<button class="btn" data-go="league">Final table</button>
       <button class="btn primary" data-act="new-season">Start season ${game.season + 1}</button></div></div></div>`;
@@ -271,7 +276,7 @@ function nextMatchCard() {
   const { opp, userSide } = info;
   return `<h2>Next match</h2>
     <div class="next-match">${crestHTML(opp.name, 64)}<div><strong>${userSide === 'home' ? 'Home' : 'Away'} vs ${esc(opp.name)}</strong>
-      <div class="muted small">${esc(game.league.name)}, round ${game.league.round + 1} of ${ROUNDS}.${hasPlayed(game) ? ` They are ${ordinal(table(game).findIndex(r => r.id === opp.id) + 1)}.` : ''}</div></div></div>
+      <div class="muted small">${esc(game.league.name)}, round ${game.league.round + 1} of ${rounds(game)}.${hasPlayed(game) ? ` They are ${ordinal(table(game).findIndex(r => r.id === opp.id) + 1)}.` : ''}</div></div></div>
     <p class="small muted">Training this week: <strong>${esc(game.training.focus)}, ${esc(game.training.intensity)}</strong>${game.trainedFor === trainingKey(game) ? ' (done)' : ''} · <a href="#/training">Change</a></p>
     <div class="row-buttons">${reportBtn}
       ${game.pendingMatch
@@ -281,19 +286,33 @@ function nextMatchCard() {
 }
 
 let leagueTab = 'table';
+
+// A league table with promotion and relegation places marked.
+function leagueTableHtml(l, t, full) {
+  const L = LEAGUES[l.level - 1];
+  const zoneText = [L.up ? `the top ${L.up} go up to the ${LEAGUES[l.level].name}` : '', L.down ? `the bottom ${L.down} go down to the ${LEAGUES[l.level - 2].name}` : ''].filter(Boolean).join(', and ');
+  return `<table class="ltable${full ? '' : ' compact'}">
+      <thead><tr><th>#</th><th class="lclub">Club</th><th>P</th>${full ? '<th>W</th><th>D</th><th>L</th><th class="wide">GF</th><th class="wide">GA</th>' : ''}<th>GD</th><th>Pts</th></tr></thead>
+      <tbody>${t.map((r, i) => `<tr class="${r.id === 'user' ? 'me' : ''} z-${zone(l.level, i + 1, t.length) || 'none'}">
+        <td>${i + 1}</td><td class="lclub">${crestHTML(r.name, full ? 32 : 24)}<span>${esc(r.name)}</span></td>
+        <td>${r.p}</td>${full ? `<td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td class="wide">${r.gf}</td><td class="wide">${r.ga}</td>` : ''}
+        <td>${r.gd > 0 ? '+' : ''}${r.gd}</td><td class="pts">${r.pts}</td></tr>`).join('')}</tbody>
+    </table>
+    ${zoneText ? `<p class="small muted">${L.up ? '<span class="zone-key up"></span>' : ''}${L.down ? '<span class="zone-key down"></span>' : ''}At the end of the season ${zoneText}.</p>` : `<p class="small muted">The top league for now. The Kingdom League is still being built.</p>`}`;
+}
+
+function pyramidHtml() {
+  const all = [game.league, ...(game.others || [])].sort((a, b) => b.level - a.level);
+  return `<div class="pyramid">${all.map(l => `<section class="panel ${l === game.league ? 'mine' : ''}">
+    <h2>${esc(l.name)}${l === game.league ? ' <span class="muted small">your league</span>' : ''}</h2>
+    <p class="muted small">Level ${l.level} · ${l === game.league ? l.clubs.length + 1 : l.clubs.length} clubs · ${l.round} of ${l.fixtures.length} rounds played</p>
+    ${leagueTableHtml(l, leagueTable(game, l), false)}</section>`).join('')}</div>`;
+}
 function screenLeague() {
   const l = game.league;
   const t = table(game);
   const name = id => esc(getClub(game, id).name);
-  const tableHtml = `
-    <table class="ltable">
-      <thead><tr><th>#</th><th class="lclub">Club</th><th>P</th><th>W</th><th>D</th><th>L</th><th class="wide">GF</th><th class="wide">GA</th><th>GD</th><th>Pts</th></tr></thead>
-      <tbody>${t.map((r, i) => `<tr class="${r.id === 'user' ? 'me' : ''} ${i < 2 ? 'promo' : ''}">
-        <td>${i + 1}</td><td class="lclub">${crestHTML(r.name, 32)}<span>${esc(r.name)}</span></td>
-        <td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td class="wide">${r.gf}</td><td class="wide">${r.ga}</td>
-        <td>${r.gd > 0 ? '+' : ''}${r.gd}</td><td class="pts">${r.pts}</td></tr>`).join('')}</tbody>
-    </table>
-    <p class="small muted">The top two will be promoted once the Shire League exists.</p>`;
+  const tableHtml = leagueTableHtml(l, t, true);
   const fixturesHtml = l.fixtures.map((round, i) => `
     <div class="round ${i === l.round && !game.seasonOver ? 'current' : ''}">
       <h3>Round ${i + 1}${i === l.round && !game.seasonOver ? ' <span class="muted small">next</span>' : ''}</h3>
@@ -305,13 +324,14 @@ function screenLeague() {
     </div>`).join('');
   return layout(`
     <h1>${esc(l.name)}</h1>
-    <p class="muted small">Season ${game.season} · ${game.seasonOver ? 'Finished' : `Round ${l.round + 1} of ${ROUNDS}`}</p>
+    <p class="muted small">Season ${game.season} · ${game.seasonOver ? 'Finished' : `Round ${l.round + 1} of ${rounds(game)}`}</p>
     <div class="seg tabs league-tabs">
       <button class="${leagueTab === 'table' ? 'on' : ''}" data-act="league-tab" data-tab="table">Table</button>
       <button class="${leagueTab === 'fixtures' ? 'on' : ''}" data-act="league-tab" data-tab="fixtures">Fixtures</button>
       <button class="${leagueTab === 'stats' ? 'on' : ''}" data-act="league-tab" data-tab="stats">Stats</button>
+      <button class="${leagueTab === 'pyramid' ? 'on' : ''}" data-act="league-tab" data-tab="pyramid">All leagues</button>
     </div>
-    ${leagueTab === 'stats' ? leagueStatsHtml() : `<div class="league-panels">
+    ${leagueTab === 'pyramid' ? pyramidHtml() : leagueTab === 'stats' ? leagueStatsHtml() : `<div class="league-panels">
       <section class="panel ${leagueTab === 'table' ? 'tab-on' : 'tab-off'}"><h2 class="desk-only">Table</h2>${tableHtml}</section>
       <section class="panel ${leagueTab === 'fixtures' ? 'tab-on' : 'tab-off'}"><h2 class="desk-only">Fixtures</h2><div class="fixtures-scroll">${fixturesHtml}</div></section>
     </div>`}`, 'league');
@@ -325,7 +345,7 @@ function calendarItems() {
   const l = game.league, season = game.season;
   const items = {};
   const add = (d, it) => (items[d] = items[d] || []).push(it);
-  for (let i = 0; i < ROUNDS; i++) {
+  for (let i = 0; i < rounds(game); i++) {
     const fx = l.fixtures[i].find(f => f.h === 'user' || f.a === 'user');
     const side = fx.h === 'user' ? 'home' : 'away';
     const opp = getClub(game, side === 'home' ? fx.a : fx.h);
@@ -333,14 +353,15 @@ function calendarItems() {
     add(fixtureDate(season, i), { kind: 'match', round: i, side, opp, res, next: !game.seasonOver && i === l.round });
   }
   add(fixtureDate(season, 0), { kind: 'event', text: `Season ${season} kicks off` });
-  add(fixtureDate(season, ROUNDS / 2), { kind: 'event', text: 'Return fixtures begin' });
-  const end = seasonEnd(season);
+  add(fixtureDate(season, rounds(game) / 2), { kind: 'event', text: 'Return fixtures begin' });
+  const end = seasonEnd(season, rounds(game));
   add(end, { kind: 'event', cls: 'season', text: 'Season ends. Final table and champions.' });
+  if (game.tryouts?.date) add(game.tryouts.date, { kind: 'event', cls: 'training', text: 'Open tryouts' });
   if (!game.seasonOver) {
     for (const p of game.players) {
       const back = (n, what) => {
         const r = l.round + n;
-        if (r < ROUNDS) add(addDays(fixtureDate(season, r), -5), { kind: 'event', cls: 'back', text: `${p.name} back from ${what}` });
+        if (r < rounds(game)) add(addDays(fixtureDate(season, r), -5), { kind: 'event', cls: 'back', text: `${p.name} back from ${what}` });
         else add(end, { kind: 'event', cls: 'out', text: `${p.name} misses the rest of the season (${what})` });
       };
       if (p.injury) back(p.injury.weeks, p.injury.name.toLowerCase());
@@ -644,6 +665,7 @@ function screenPlayer(id) {
           </dl>
           <div class="row-buttons left">
             ${p.contract.seasons === 1 ? `<button class="btn small-btn" data-act="extend" data-id="${p.id}">Extend: 2 seasons at ${extendOffer(p).wage} gold / week</button>` : ''}
+            <button class="btn small-btn" data-act="list-player" data-id="${p.id}">${p.listed ? 'Take off the transfer list' : `Transfer list (worth about ${transferValue(game, data, p).toLocaleString('en-US')})`}</button>
             <button class="btn small-btn danger" data-act="release" data-id="${p.id}">Release (${releaseCost(p)} gold)</button>
           </div>
         </div>
@@ -741,13 +763,13 @@ function prospectCard(pr, kind, i) {
   </div>`;
 }
 
+let recruitTab = 'local';
 function screenRecruit() {
   const pool = recruitPool(game, data);
-  persist();
-  return layout(`
-    <div class="cal-top"><h1>Recruit</h1><span class="muted">${game.players.length} / ${SQUAD_MAX} players · ${game.gold.toLocaleString('en-US')} gold</span></div>
-    <p class="muted small">New faces turn up every week. Signed players join the squad at once.</p>
-    <section class="recruit-sec">
+  const tabs = [['local', 'Tavern and board'], ['tryouts', 'Open tryouts'], ['market', 'Transfer market']];
+  let body = '';
+  if (recruitTab === 'local') {
+    body = `<section class="recruit-sec">
       <div class="banner small-banner" style="background-image:url(assets/places/tavern.png)"><span>The tavern</span></div>
       <p class="small muted">Buy a round and listen to the drunks brag. You only get a rough idea of how good they are. They want a signing fee.</p>
       ${pool.tavernOpen
@@ -758,7 +780,57 @@ function screenRecruit() {
       <div class="banner small-banner" style="background-image:url(assets/places/board.png)"><span>The notice board</span></div>
       <p class="small muted">Free agents: no fee, short contracts, honest numbers. Often old, sometimes broken.</p>
       <div class="prospects">${pool.free.map((pr, i) => prospectCard(pr, 'free', i)).join('')}</div>
-    </section>`, 'recruit');
+    </section>`;
+  } else if (recruitTab === 'tryouts') {
+    const tp = tryoutPool(game, data);
+    const t = game.tryouts;
+    body = `<section class="recruit-sec">
+      <div class="banner small-banner" style="background-image:url(assets/places/tryouts.png)"><span>Open tryouts</span></div>
+      <p class="small muted">Hire a field and put up posters. A crowd of hopefuls turns up the week after, and you watch them play: the numbers are close to the truth. A small signing fee.</p>
+      ${tp ? `<p class="small">The tryouts were held on ${dayLabel(t.date)}. These hopefuls wait until the next match, then go home.</p>
+        <div class="prospects">${tp.map((pr, i) => prospectCard(pr, 'tryout', i)).join('')}</div>`
+        : t ? `<p>Tryouts are booked for <strong>${dayLabel(t.date)}</strong>. Come back after the next match to see who turned up.</p>`
+        : `<button class="btn primary" data-act="tryouts">Book tryouts (${TRYOUT_COST} gold)</button>`}
+    </section>`;
+  } else {
+    const mk = marketPool(game, data);
+    const offers = game.offers || [];
+    const listed = game.players.filter(p => p.listed);
+    body = `<section class="recruit-sec">
+      <div class="banner small-banner" style="background-image:url(assets/places/market.png)"><span>The transfer market</span></div>
+      <p class="small muted">Players from other clubs, in your league and the leagues next to it. The selling club knows exactly how good he is. You only get your scout's guess. A transfer fee, and a better wage than he has now.</p>
+    </section>
+    <section class="panel">
+      <h2>Offers for your players</h2>
+      ${offers.length ? offers.map((o, i) => `<div class="offer-row"><span><strong>${esc(o.name)}</strong> <span class="muted small">${esc(o.clubName)} offers</span> <b class="gold-text">${o.fee.toLocaleString('en-US')} gold</b></span>
+        <span class="offer-btns"><button class="btn small-btn" data-act="decline-offer" data-i="${i}">Decline</button><button class="btn small-btn primary" data-act="accept-offer" data-i="${i}">Accept</button></span></div>`).join('')
+        : `<p class="muted small">${listed.length ? 'No offers this week. Clubs make offers after each match.' : 'Put a player on the transfer list from his player card, and clubs will make offers after each match.'}</p>`}
+      ${listed.length ? `<p class="small muted">On the transfer list: ${listed.map(p => `<a href="#/player/${p.id}">${esc(p.name)}</a> (worth about ${transferValue(game, data, p).toLocaleString('en-US')})`).join(', ')}.</p>` : ''}
+    </section>
+    <div class="prospects">${mk.list.map((it, i) => marketCard(it, i)).join('')}</div>`;
+  }
+  persist();
+  return layout(`
+    <div class="cal-top"><h1>Recruit</h1><span class="muted">${game.players.length} / ${SQUAD_MAX} players · ${game.gold.toLocaleString('en-US')} gold</span></div>
+    <div class="seg tabs">${tabs.map(([k, l]) => `<button class="${recruitTab === k ? 'on' : ''}" data-act="recruit-tab" data-tab="${k}">${l}</button>`).join('')}</div>
+    ${body}`, 'recruit');
+}
+
+function marketCard(it, i) {
+  const p = marketPlayer(game, it);
+  if (!p && !it.sold) return '';
+  const pp = p || { name: 'Sold', race: 'human', pos: '', age: 0, traits: ['versatile'], stats: {} };
+  const race = data.raceById[pp.race];
+  const lo = Math.round(STATS.reduce((s, k) => s + it.ranges[k][0], 0) / STATS.length), hi = Math.round(STATS.reduce((s, k) => s + it.ranges[k][1], 0) / STATS.length);
+  const ovr = p ? overall(p) : 0;
+  return `<div class="panel prospect ${it.sold ? 'signed' : ''}">
+    <div class="prospect-head">${p ? faceHTML(p, 64) : ''}<span class="ovr mid">${Math.max(1, ovr - 1)}-${Math.min(20, ovr + 1)}</span>
+      <div class="pinfo"><strong>${esc(pp.name)}</strong><span class="muted small">${race.name} · ${pp.pos} · Age ${pp.age} · ${esc(data.traits[pp.traits[0]].name)}</span>
+      <span class="small muted">${esc(it.clubName)}, ${esc(it.league)}</span></div></div>
+    <div class="pstats">${STATS.map(k => `<span class="pstat"><b>${k}</b> ${it.ranges[k][0]}-${it.ranges[k][1]}</span>`).join('')}</div>
+    <div class="prospect-foot"><span>Fee <b class="gold-text">${it.fee.toLocaleString('en-US')}</b> · ${it.wage} gold / week · ${it.seasons} seasons</span>
+      ${it.sold ? '<span class="kbadge goal">Signed</span>' : `<button class="btn small-btn primary" data-act="buy" data-i="${i}">Buy</button>`}</div>
+  </div>`;
 }
 
 // ---------- club: finances and arena ----------
@@ -768,7 +840,7 @@ function screenClub() {
   const next = ARENAS[a.level];
   const homeLeft = game.seasonOver ? 0 : game.league.fixtures.slice(game.league.round).filter(r => r.some(f => f.h === 'user')).length;
   const want = demand(game, 1);
-  const weekly = SPONSOR.weekly - wageBill(game) - upkeep(game);
+  const weekly = sponsorFor(game).weekly - wageBill(game) - upkeep(game);
   const pos = table(game).findIndex(r => r.id === 'user') + 1;
   const ledger = (game.ledger || []).slice(-25).reverse();
   return layout(`
@@ -781,11 +853,11 @@ function screenClub() {
             <dt>Gold</dt><dd class="${game.gold < 0 ? 'injured' : ''}">${game.gold.toLocaleString('en-US')}</dd>
             <dt>Wages</dt><dd>-${wageBill(game)} / week</dd>
             <dt>Upkeep</dt><dd>-${upkeep(game)} / week</dd>
-            <dt>Sponsor (${esc(SPONSOR.name)})</dt><dd>+${SPONSOR.weekly} / week</dd>
+            <dt>Sponsor (${esc(sponsorFor(game).name)})</dt><dd>+${sponsorFor(game).weekly} / week</dd>
             <dt>Every week</dt><dd class="${weekly < 0 ? 'injured' : ''}">${weekly > 0 ? '+' : ''}${weekly}</dd>
             <dt>Home match</dt><dd>+${TICKET + ALE} per spectator</dd>
             <dt>Home matches left</dt><dd>${homeLeft}</dd>
-            <dt>Prize money</dt><dd>${PRIZES[0]} for 1st, ${PRIZES[PRIZES.length - 1]} for last${hasPlayed(game) ? ` (now ${ordinal(pos)}: ${PRIZES[pos - 1]})` : ''}</dd>
+            <dt>Prize money</dt><dd>${prizeFor(game, 1)} for 1st, ${prizeFor(game, game.league.clubs.length + 1)} for last${hasPlayed(game) ? ` (now ${ordinal(pos)}: ${prizeFor(game, pos)})` : ''}</dd>
           </dl>
           ${game.debtWeeks ? `<p class="injured">In debt for ${game.debtWeeks} ${game.debtWeeks === 1 ? 'week' : 'weeks'}. After ${DEBT_LIMIT} weeks in a row the board sacks you.</p>` : `<p class="small muted">If the club is in debt for ${DEBT_LIMIT} weeks in a row, the board sacks you.</p>`}
         </section>
@@ -887,9 +959,50 @@ const actions = {
     pool.tavernOpen = true;
     persist(); render();
   },
+  'recruit-tab'(btn) { recruitTab = btn.dataset.tab; render(); },
+  tryouts() {
+    const res = bookTryouts(game);
+    if (!res.ok) { toast(res.msg, 'bad'); return; }
+    game.news.push({ week: game.week, text: `Posters are up all over the shire: open tryouts at the ${game.club.arena.name} on ${dayLabel(game.tryouts.date)}.` });
+    toast('Tryouts booked.', 'good');
+    persist(); render();
+  },
+  async buy(btn) {
+    const it = game.market?.list[Number(btn.dataset.i)];
+    const p = it && marketPlayer(game, it);
+    if (!p) return;
+    if (!(await confirmBox(`Buy ${p.name}?`, `${it.fee.toLocaleString('en-US')} gold to ${it.clubName} now, and ${it.wage} gold every week for ${it.seasons} seasons.`, 'Buy him'))) return;
+    const res = buyPlayer(game, data, Number(btn.dataset.i));
+    if (!res.ok) { toast(res.msg, 'bad'); return; }
+    game.news.push({ week: game.week, text: `${res.player.name} joins from ${res.from} for ${it.fee.toLocaleString('en-US')} gold.` });
+    toast(`${res.player.name} signed.`, 'good');
+    persist(); render();
+  },
+  async 'accept-offer'(btn) {
+    const o = game.offers?.[Number(btn.dataset.i)];
+    if (!o) return;
+    if (!(await confirmBox(`Sell ${o.name}?`, `${o.clubName} pays ${o.fee.toLocaleString('en-US')} gold. He leaves at once.`, 'Sell him', true))) return;
+    const res = acceptOffer(game, Number(btn.dataset.i));
+    if (!res.ok) { toast(res.msg, 'bad'); return; }
+    pruneBonds(game);
+    game.news.push({ week: game.week, text: `${res.player.name} has been sold to ${res.club} for ${res.fee.toLocaleString('en-US')} gold.` });
+    toast(`${res.player.name} sold.`, 'good');
+    persist(); render();
+  },
+  'decline-offer'(btn) {
+    game.offers.splice(Number(btn.dataset.i), 1);
+    persist(); render();
+  },
+  'list-player'(btn) {
+    const p = game.players.find(x => x.id === btn.dataset.id);
+    if (!p) return;
+    p.listed = !p.listed;
+    toast(p.listed ? `${p.name} is on the transfer list. Offers come after each match.` : `${p.name} is off the transfer list.`, 'good');
+    persist(); render();
+  },
   async sign(btn) {
     const pool = recruitPool(game, data);
-    const pr = (btn.dataset.kind === 'tavern' ? pool.tavern : pool.free)[Number(btn.dataset.i)];
+    const pr = (btn.dataset.kind === 'tavern' ? pool.tavern : btn.dataset.kind === 'tryout' ? game.tryouts?.pool || [] : pool.free)[Number(btn.dataset.i)];
     if (!pr) return;
     const cost = pr.fee ? `${pr.fee} gold now and ` : '';
     if (!(await confirmBox(`Sign ${pr.p.name}?`, `${cost}${pr.wage} gold every week for ${pr.seasons} ${pr.seasons === 1 ? 'season' : 'seasons'}.`, 'Sign him'))) return;
