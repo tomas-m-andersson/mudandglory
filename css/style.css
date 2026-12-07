@@ -913,3 +913,65 @@ th.sorted::after { content: ''; display: inline-block; width: 16px; height: 16px
 .coach-form { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
 .coach-form label { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 140px; }
 .coach .row-buttons { margin-top: 12px; }
+
+/* =====================================================================
+   Consistent sizes and spacing (v0.10.1)
+   One gap between everything, one panel padding, two button sizes.
+   ===================================================================== */
+:root { --gap: 14px; --btn-h: 48px; --btn-h-compact: 38px; }
+@media (min-width: 1000px) { :root { --gap: 20px; } }
+
+/* Panels: same inner spacing everywhere, same space below. */
+.panel { padding: 8px; margin: 0 0 var(--gap); }
+.panel h2 { margin: 0 0 12px; }
+.panel > :last-child { margin-bottom: 0; }
+
+/* Grids of panels: the gap does the spacing, and panels in a row are equally tall. */
+.dash, .prematch-grid, .report-grid, .settings-grid, .league-panels, .squad-groups, .pyramid, .training-grid, .grid2, .leaders-grid, .prospects, .cal-grid {
+  gap: var(--gap) !important;
+}
+.dash > .panel, .prematch-grid > .panel, .report-grid > .panel, .settings-grid > .panel, .league-panels > .panel,
+.squad-groups > .panel, .pyramid > .panel, .training-grid > .panel, .grid2 > .panel, .leaders-grid > .panel, .prospects > .panel {
+  margin: 0;
+}
+.prematch-grid > div, .report-grid > div, .settings-grid > div, .training-grid > div { display: flex; flex-direction: column; gap: var(--gap); }
+.prematch-grid > div > .panel, .report-grid > div > .panel, .settings-grid > div > .panel, .training-grid > div > .panel { margin: 0; }
+.dash, .prematch-grid, .report-grid, .settings-grid, .league-panels, .squad-groups, .pyramid, .grid2, .leaders-grid, .prospects { align-items: stretch !important; }
+@media (max-width: 999px) {
+  .dash, .prematch-grid, .report-grid, .settings-grid, .league-panels, .squad-groups, .training-grid { display: flex; flex-direction: column; }
+}
+
+/* In grids, panel content stacks and the panel's buttons sit at the bottom, lined up with its neighbours'. */
+.dash > .panel, .settings-grid .panel, .prospects > .panel, .squad-groups > .panel, .pyramid > .panel, .leaders-grid > .panel, .grid2 > .panel {
+  display: flex; flex-direction: column;
+}
+.panel > .btn:last-child, .panel > .row-buttons:last-child { margin-top: auto; }
+.panel > .btn { align-self: flex-start; }
+.panel > .row-buttons { justify-content: flex-start; padding-top: 12px; margin-top: auto; }
+@media (max-width: 699px) {
+  .panel > .row-buttons .btn { flex: 1 1 0; }
+}
+.panel > h2 + .btn, .panel > p + .btn, .panel > ul + .btn, .panel > dl + .btn, .panel > div + .btn, .panel > table + .btn { margin-top: 12px; }
+
+/* Buttons: one size for every action, and a compact size only inside lists and tables. */
+.btn, .btn.small-btn {
+  min-height: var(--btn-h); margin: 0; font-size: 15px; line-height: 1.25;
+  border-width: 14px; border-image-width: 14px; padding: 0 8px;
+}
+.btn.primary:active { border-image-width: 14px; }
+.row-buttons { gap: 12px; margin: 12px 0 0; align-items: center; }
+.row-buttons .btn { margin: 0; }
+.offer-row .btn, .prospect-foot .btn, table .btn, .coach-line .btn, .lineup .btn, .ev .btn, .tabs .btn {
+  min-height: var(--btn-h-compact); font-size: 14px; border-width: 10px; border-image-width: 10px; padding: 0 6px;
+}
+
+/* Page heads: the same space under every title row. */
+.screen > h1, .cal-top { margin: 0 0 var(--gap); }
+.seg.tabs { margin: 0 0 var(--gap); }
+
+/* The village banner lines up with the panels below it. */
+.banner { margin: 0 0 var(--gap); border: var(--px) solid var(--edge); }
+@media (min-width: 1000px) { .banner { margin: 0 0 var(--gap); height: 200px; } }
+.banner.small-banner { margin: 0 0 12px; }
+.menu .btn { display: flex; flex-direction: column; justify-content: center; min-height: 56px; }
+.btn-sub { display: block; font-size: 12px; opacity: 0.75; }

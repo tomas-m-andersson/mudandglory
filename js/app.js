@@ -9,7 +9,7 @@ import { ensurePyramid, leagueTable, zone, LEAGUES, topUpSquad, createLeague, st
 import { setPiecesPanel, openCoach, closeCoach, coachPick, coachSub, coachShort, coachRole, coachFormation, coachTempo } from './matchday.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.10.0';
+const VERSION = '0.10.1';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -178,8 +178,7 @@ function screenTitle() {
         <div class="logo-sub">A fantasy football manager</div>
       </div>
       <div class="menu">
-        ${game ? `<button class="btn primary" data-go="${game.pendingMatch ? 'match' : 'hub'}">${game.pendingMatch ? 'Resume match' : 'Continue'}</button>
-          <div class="muted small center">${esc(game.club.name)} · Season ${game.season}, ${game.date}<br>Saved ${fmtDateTime(game.savedAt)}</div>` : ''}
+        ${game ? `<button class="btn primary" data-go="${game.pendingMatch ? 'match' : 'hub'}">${game.pendingMatch ? 'Resume match' : 'Continue'}<span class="btn-sub">${esc(game.club.name)} · Season ${game.season}, ${game.date}</span></button>` : ''}
         <button class="btn ${game ? '' : 'primary'}" data-go="new">New Game</button>
         <button class="btn" data-go="saves">Saves${listSaves().length ? ` (${listSaves().length})` : ''}</button>
         <button class="btn" data-go="settings">Settings</button>
@@ -512,7 +511,7 @@ function screenHub() {
       </section>
       <section class="panel d-news">
         <div class="news-head">${chairmanHTML(56)}<div><h2>News</h2><p class="small muted">From the desk of the chairman, who is watching you.</p></div></div>
-        <ul class="news">${game.news.slice(-12).reverse().map(n => `<li><span class="muted small">${n.date ? dayLabel(n.date) : `Week ${n.week}`}</span> ${esc(n.text)}</li>`).join('')}</ul>
+        <ul class="news">${game.news.slice(-8).reverse().map(n => `<li><span class="muted small">${n.date ? dayLabel(n.date) : `Week ${n.week}`}</span> ${esc(n.text)}</li>`).join('')}</ul>
       </section>
     </div>`, 'hub');
 }
