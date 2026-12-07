@@ -470,6 +470,10 @@ export function openCoach(injured = null) {
   if (box) box.scrollTop = 0;
 }
 
+// The Team panel during a match looks like the Squad page: the pitch with the players in their
+// positions on the left, the bench on the right. Tap a player on the pitch, then one on the bench,
+// and make the change. On a computer you can also drag a bench player onto a player on the pitch,
+// or drag one player on the pitch onto another to swap their positions.
 function drawCoach() {
   const box = document.getElementById('coach');
   if (!box || !live.coach) return;
@@ -482,32 +486,91 @@ function drawCoach() {
   const bench = m.bench(side);
   const left = m.subsLeft(side);
   const cap = m.captain(side);
-  const roleSel = (id, role) => `<select data-coach-role="${id}">${['GK', 'DEF', 'MID', 'FWD'].map(r => `<option ${r === role ? 'selected' : ''}>${r}</option>`).join('')}</select>`;
-  const prow = (p, extra, pickKind, chosen) => `<button class="coach-row ${chosen ? 'chosen' : ''}" data-act="coach-pick" data-kind="${pickKind}" data-id="${p.id}">
-      ${faceHTML(p, 40)}<span class="ovr ${ovrClass(overall(p))}">${overall(p)}</span>
-      <span class="cinfo"><strong>${esc(p.name)}${p.id === cap ? ' <span class="capt">C</span>' : ''}</strong><span class="muted small">${ctx.raceName(p.race)} · ${p.pos} · Condition ${p.condition ?? 100}%</span></span>${extra}</button>`;
-  box.innerHTML = `<div class="panel coach">
-    <h2>${c.injured ? 'Injury: pick a replacement' : 'Team'}</h2>
-    <p class="small muted">${m.minute}' · ${left} ${left === 1 ? 'substitution' : 'substitutions'} left. The match is paused while you decide.</p>
-    ${c.done.map(t => `<p class="small good">${esc(t)}</p>`).join('')}
-    ${pending.length ? `<h3>Carried off</h3>${pending.map(n => prow(byId[n.out], `<span class="role-tag injured">${n.role}</span>`, 'off', c.off === n.out)).join('')}` : ''}
-    <h3>On the pitch <span class="muted small">${on.length} players</span></h3>
-    <div class="coach-list">${on.map(x => `<div class="coach-line">${prow(byId[x.id], '', 'off', c.off === x.id)}${roleSel(x.id, x.role)}</div>`).join('')}</div>
-    <h3>Bench</h3>
-    <div class="coach-list">${bench.length ? bench.map(id => prow(byId[id], '', 'on', c.on === id)).join('') : '<p class="muted small">Nobody left on the bench.</p>'}</div>
-    <div class="coach-form">
-      <label>Formation <select data-coach-formation="1">${Object.keys(FORMATIONS).map(f => `<option ${f === team.tactics.formation ? 'selected' : ''}>${f}</option>`).join('')}</select></label>
-      <label>Tempo <select data-coach-tempo="1">${TEMPOS.map(t => `<option ${t === team.tactics.tempo ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+  const short = n => { const w = n.split(' '); return w.length > 1 && w[1] !== 'the' ? w[0] : n.length > 12 ? w[0] : n; };
+  const ROW_Y = { GK: 88, DEF: 69, MID: 47, FWD: 24 };
+  const rows = { GK: [], DEF: [], MID: [], FWD: [] };
+  for (const x of on) if (byId[x.id]) (rows[x.role] || rows.MID).push(byId[x.id]);
+  const tokens = Object.entries(rows).flatMap(([role, list]) => list.map((p, i) => {
+    const span = { 1: 0, 2: 36, 3: 56, 4: 76, 5: 80 }[list.length] ?? 84;
+    const x = list.length === 1 ? 50 : 50 - span / 2 + (span * i) / (list.length - 1);
+    const tired = (p.condition ?? 100) < 60;
+    return `<button class="ptoken ${c.off === p.id ? 'picked' : ''}" style="left:${x}%;top:${ROW_Y[role]}%" data-act="coach-pick" data-kind="off" data-id="${p.id}" data-drag="${p.id}" data-coach-off="${p.id}" title="${esc(p.name)} (${role}) · Condition ${p.condition ?? 100}%">
+      ${faceHTML(p, 40)}<span class="ptoken-ovr ${ovrClass(overall(p))}">${overall(p)}</span>
+      <span class="ptoken-name">${p.id === cap ? '<span class="capt">C</span> ' : ''}${esc(short(p.name))}</span>
+      <span class="ptoken-cond ${tired ? 'low' : ''}"><span style="width:${p.condition ?? 100}%"></span></span></button>`;
+  })).join('');
+  const card = (p, kind, extra = '') => `<button class="prow panel coach-card ${c[kind] === p.id ? 'picked' : ''}" data-act="coach-pick" data-kind="${kind}" data-id="${p.id}" ${kind === 'on' ? `data-drag="${p.id}"` : ''}>
+      ${faceHTML(p, 48)}<span class="ovr ${ovrClass(overall(p))}">${overall(p)}</span>
+      <span class="pinfo"><span class="pname">${esc(p.name)}</span><span class="muted small">${ctx.raceName(p.race)} · ${p.pos}</span>${extra}</span>
+      <span class="cond" title="Condition"><span style="width:${p.condition ?? 100}%"></span></span></button>`;
+  const offP = c.off && byId[c.off];
+  const offRole = offP && on.find(x => x.id === offP.id)?.role;
+  const blockClose = c.injured && pending.some(n => n.out === c.injured);
+  const step = !c.off ? 'Tap a player on the pitch to take him off or move him.'
+    : !c.on ? `Now tap a player on the bench to bring on for ${esc(offP.name)}.`
+    : `${esc(byId[c.on].name)} comes on for ${esc(offP.name)}. Make the change?`;
+  box.innerHTML = `<div class="panel coach coach-team">
+    <div class="coach-head">
+      <h2>${c.injured ? 'Injury: pick a replacement' : 'Team'}</h2>
+      <p class="small muted">${m.minute}' · ${left} ${left === 1 ? 'substitution' : 'substitutions'} left · The match is paused while you decide.</p>
+      ${c.done.map(t => `<p class="small good">${esc(t)}</p>`).join('')}
     </div>
-    <p class="small muted">Tap a player on the pitch, then one on the bench, and make the change. A new formation moves everyone to the best positions for it. You can also move single players with the position boxes.</p>
-    <div class="row-buttons">
-      ${c.injured && pending.some(n => n.out === c.injured) ? '<button class="btn danger" data-act="coach-short">Play on a man short</button>' : ''}
-      <button class="btn" data-act="coach-sub" ${c.off && c.on && left > 0 ? '' : 'disabled'}>Make the change</button>
-      <button class="btn primary" data-act="coach-close" ${c.injured && pending.some(n => n.out === c.injured) ? 'disabled' : ''}>Back to the match</button>
+    <div class="coach-grid">
+      <div class="coach-pitch">
+        <div class="pitch-v">${tokens}</div>
+        <div class="coach-form">
+          <label>Formation <select data-coach-formation="1">${Object.keys(FORMATIONS).map(f => `<option ${f === team.tactics.formation ? 'selected' : ''}>${f}</option>`).join('')}</select></label>
+          <label>Tempo <select data-coach-tempo="1">${TEMPOS.map(t => `<option ${t === team.tactics.tempo ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        </div>
+      </div>
+      <div class="coach-side">
+        <p class="pick-hint">${step}</p>
+        ${offP && !pending.some(n => n.out === offP.id) ? `<div class="coach-move"><span class="small muted">Move ${esc(short(offP.name))} to</span>
+          ${['GK', 'DEF', 'MID', 'FWD'].map(r => `<button class="btn small-btn ${r === offRole ? 'on' : ''}" data-act="coach-move" data-role="${r}" ${r === offRole ? 'disabled' : ''}>${r}</button>`).join('')}</div>` : ''}
+        ${pending.length ? `<h3>Carried off</h3><div class="coach-list">${pending.map(n => card(byId[n.out], 'off', `<span class="small injured">Injured · played ${n.role}</span>`)).join('')}</div>` : ''}
+        <h3>Bench <span class="muted small">${bench.length}</span></h3>
+        <div class="coach-list">${bench.length ? bench.map(id => card(byId[id], 'on')).join('') : '<p class="muted small">Nobody left on the bench.</p>'}</div>
+        <div class="row-buttons">
+          ${blockClose ? '<button class="btn danger" data-act="coach-short">Play on a man short</button>' : ''}
+          <button class="btn" data-act="coach-sub" ${c.off && c.on && left > 0 ? '' : 'disabled'}>Make the change</button>
+          <button class="btn primary" data-act="coach-close" ${blockClose ? 'disabled' : ''}>Back to the match</button>
+        </div>
+        <p class="small muted">On a computer you can also drag a bench player onto the pitch, or drag one player on the pitch onto another to swap their places. A new formation moves everyone to the best places for it.</p>
+      </div>
     </div>
   </div>`;
   box.hidden = false;
   hydrate(box);
+}
+
+// Dropped on a player on the pitch: a bench player comes on for him, a pitch player swaps places with him.
+export function coachDrop(dragId, offId) {
+  const c = live?.coach;
+  if (!c || dragId === offId) return;
+  const m = live.match, side = live.userSide;
+  if (m.bench(side).includes(dragId)) {
+    if (m.subsLeft(side) <= 0) return;
+    c.off = offId; c.on = dragId;
+    coachSub();
+    return;
+  }
+  const on = m.onPitch(side);
+  const a = on.find(x => x.id === dragId), b = on.find(x => x.id === offId);
+  if (!a || !b || a.role === b.role) return;
+  const roles = [[a.id, b.role], [b.id, a.role]];
+  m.setRoles(side, roles);
+  record({ roles });
+  c.off = null;
+  drawCoach();
+  drawLineups();
+}
+
+export function coachMove(role) {
+  const c = live?.coach;
+  if (!c?.off) return;
+  const id = c.off;
+  c.off = null;
+  coachRole(id, role);
 }
 
 export function coachPick(kind, id) {

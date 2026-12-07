@@ -8,10 +8,10 @@ import { initArt, preload, PLAYER_SHEETS, faceHTML, crestHTML, spriteHTML, hydra
 import { FOCUS, INTENSITY, DEFAULT_TRAINING, needFor, capFor, sessionsOf, SESSION_DAYS } from './training.js';
 import { ARENAS, SQUAD_MAX, SQUAD_MIN, TICKET, ALE, sponsorFor, prizeFor, TAVERN_COST, DEBT_LIMIT, money, wageBill, upkeep, demand, startBuilding, checkConstruction, constructionDate, releaseCost, extendOffer, seasonContracts, recruitPool, tryoutPool, bookTryouts, TRYOUT_COST, marketPool, marketPlayer, buyPlayer, acceptOffer, transferValue, signPlayer } from './club.js';
 import { ensurePyramid, leagueTable, zone, LEAGUES, topUpSquad, createLeague, startNewSeason, userFixture, table, rounds, ordinal, hasPlayed, awayKit, club as getClub, fixtureDate, seasonStart, seasonEnd, addDays, weekday, dayLabel, MONTHS, WEEKDAYS } from './league.js';
-import { setPiecesPanel, jobTakers, openCoach, closeCoach, coachPick, coachSub, coachShort, coachRole, coachFormation, coachTempo } from './matchday.js';
+import { setPiecesPanel, jobTakers, openCoach, closeCoach, coachPick, coachSub, coachShort, coachRole, coachFormation, coachTempo, coachDrop, coachMove } from './matchday.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, sessionText, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.14.7';
+const VERSION = '0.14.8';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -1334,6 +1334,7 @@ const actions = {
   'coach-close'() { closeCoach(); },
   'coach-pick'(btn) { coachPick(btn.dataset.kind, btn.dataset.id); },
   'coach-sub'() { coachSub(); },
+  'coach-move'(btn) { coachMove(btn.dataset.role); },
   'coach-short'() { coachShort(); },
   reroll() {
     readDraft();
@@ -1413,8 +1414,9 @@ let pickedForXI = null; // phone: a player picked with a long press, waiting for
 let drag = null;
 let swallowClick = false;
 
-const DROP = '.ptoken[data-slot], .sp-slot[data-sp-slot]';
+const DROP = '.ptoken[data-slot], .sp-slot[data-sp-slot], .ptoken[data-coach-off]';
 function dropOn(target, playerId) {
+  if (target.dataset.coachOff) { coachDrop(playerId, target.dataset.coachOff); return; }
   if (target.dataset.spSlot) {
     const p = game.players.find(x => x.id === playerId);
     if (!p) return;
@@ -1466,6 +1468,8 @@ function startDrag() {
 document.addEventListener('pointerdown', e => {
   const el = e.target.closest('[data-drag]');
   if (!el || e.button > 0 || !document.querySelector(DROP)) return;
+  // In the match Team panel a phone uses taps only (tap on the pitch, then on the bench).
+  if (el.closest('#coach') && e.pointerType !== 'mouse') return;
   drag = { id: el.dataset.drag, el, x: e.clientX, y: e.clientY, started: false, touch: e.pointerType !== 'mouse' };
   if (drag.touch) drag.timer = setTimeout(startDrag, 400);
 });

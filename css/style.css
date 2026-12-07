@@ -1187,3 +1187,30 @@ body.dragging, body.dragging * { cursor: grabbing !important; }
 ::-webkit-scrollbar-thumb:active { background: var(--gold); }
 ::-webkit-scrollbar-button { display: none; height: 0; width: 0; }
 ::-webkit-scrollbar-corner { background: #1a130d; }
+
+/* Match: the Team panel, laid out like the Squad page */
+.coach.coach-team { max-width: 1100px; }
+.coach-head h2 { margin-bottom: 4px; }
+.coach-grid { display: flex; flex-direction: column; gap: var(--gap); margin-top: 8px; }
+.coach-pitch .pitch-v { max-width: 420px; margin: 6px auto 16px; }
+.coach-pitch .coach-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 420px; margin: 0 auto; }
+.coach-side h3 { margin-top: 10px; }
+.coach-side .coach-list { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.coach-card { width: 100%; text-align: left; }
+.coach-card .pinfo { min-width: 0; }
+.coach-card .pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.coach-move { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.coach-move .btn { min-width: 64px; }
+.coach-move .btn.on { border-image-source: url(../assets/ui/k_btn_primary.png); opacity: 1; }
+.ptoken-cond { width: 40px; height: 4px; background: rgba(0, 0, 0, 0.6); }
+.ptoken-cond > span { display: block; height: 100%; background: var(--grass); }
+.ptoken-cond.low > span { background: var(--blood-hi); }
+@media (min-width: 900px) {
+  .coach-grid { display: grid; grid-template-columns: minmax(340px, 420px) 1fr; align-items: start; gap: 24px; }
+  .coach-side .coach-list { grid-template-columns: 1fr 1fr; }
+}
+.coach-wrap { overflow-x: hidden; }
+.coach-grid > * { min-width: 0; }
+.coach-side .coach-list { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .coach-side .coach-list { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.coach-card.picked { border-image-source: url(../assets/ui/k_panel_sel.png); outline: 3px solid var(--gold); outline-offset: -3px; }
