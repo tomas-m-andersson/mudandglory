@@ -11,7 +11,7 @@ import { ensurePyramid, leagueTable, zone, LEAGUES, topUpSquad, createLeague, st
 import { setPiecesPanel, jobTakers, openCoach, closeCoach, coachPick, coachSub, coachShort, coachRole, coachFormation, coachTempo, coachDrop, coachMove } from './matchday.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, sessionText, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.14.8';
+const VERSION = '0.14.9';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();

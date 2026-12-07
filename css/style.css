@@ -1214,3 +1214,23 @@ body.dragging, body.dragging * { cursor: grabbing !important; }
 .coach-side .coach-list { grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 900px) { .coach-side .coach-list { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .coach-card.picked { border-image-source: url(../assets/ui/k_panel_sel.png); outline: 3px solid var(--gold); outline-offset: -3px; }
+
+/* Match controls: fixed widths, so Pause/Resume and the speed setting never change a button's size */
+.match-controls .row-buttons .btn { justify-content: center; white-space: nowrap; flex: none; }
+.match-controls [data-act="match-pause"] { width: 136px; }
+.match-controls [data-act="coach-open"] { width: 104px; }
+.match-controls [data-act="match-speed"] { width: 196px; }
+.match-controls [data-act="match-stats"] { width: 116px; }
+.match-controls [data-act="match-skip"] { width: 164px; }
+@media (max-width: 999px) {
+  .match-controls .row-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .match-controls .row-buttons .btn { width: auto !important; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (max-width: 999px) {
+  .match-controls .row-buttons { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .match-controls [data-act="match-pause"] { grid-column: span 2; order: 1; }
+  .match-controls [data-act="coach-open"] { grid-column: span 2; order: 2; }
+  .match-controls [data-act="match-stats"] { grid-column: span 2; order: 3; }
+  .match-controls [data-act="match-speed"] { grid-column: span 3; order: 4; }
+  .match-controls [data-act="match-skip"] { grid-column: span 3; order: 5; }
+}
