@@ -10,7 +10,7 @@ import { ensurePyramid, leagueTable, zone, LEAGUES, topUpSquad, createLeague, st
 import { setPiecesPanel, openCoach, closeCoach, coachPick, coachSub, coachShort, coachRole, coachFormation, coachTempo } from './matchday.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.13.0';
+const VERSION = '0.13.1';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -294,7 +294,7 @@ function nextMatchCard() {
     <div class="row-buttons">${reportBtn}
       ${game.pendingMatch
         ? '<button class="btn primary" data-go="match">Resume match</button>'
-        : '<button class="btn primary" data-go="prematch">Prepare match</button>'}
+        : '<button class="btn primary" data-go="prematch">Prepare for the next match</button>'}
     </div>`;
 }
 
@@ -432,7 +432,7 @@ function screenCalendar() {
   }
   const sel = items[calDay] || [];
   const detail = sel.length ? sel.map(it => it.kind === 'match'
-    ? `<div class="detail-item">${matchLine(it)}${it.next ? '<button class="btn primary small-btn" data-go="prematch">Prepare match</button>' : ''}</div>`
+    ? `<div class="detail-item">${matchLine(it)}${it.next ? '<button class="btn primary small-btn" data-go="prematch">Prepare for the next match</button>' : ''}</div>`
     : `<div class="detail-item cev ${it.cls || ''}">${esc(it.text)}</div>`).join('')
     : '<p class="muted">Nothing planned. A quiet day in the village.</p>';
   return layout(`
@@ -874,7 +874,7 @@ function screenTraining() {
     ? 'The season is over. Training starts again next season.'
     : done
       ? `This week's training is done. Changes you make now apply from next week.`
-      : `The squad trains this week before the match on ${dayLabel(md)}. Training happens when you press Prepare match.`;
+      : `The squad trains this week before the match on ${dayLabel(md)}. Training happens when you press Prepare for the next match.`;
   const players = game.players.slice().sort((a, b) => POSITIONS.indexOf(a.pos) - POSITIONS.indexOf(b.pos) || overall(b) - overall(a));
   return layout(`
     <div class="banner" style="background-image:url(assets/places/training.png)"><span>Training</span></div>
