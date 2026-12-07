@@ -717,8 +717,19 @@ export function setSegment(name, value) {
 
 function finishUi() {
   applyResult();
+  // Full time: one big button in the middle, right under the picture. The bottom bar goes away.
   const c = document.getElementById('controls');
-  if (c) c.innerHTML = '<div class="row-buttons"><button class="btn primary" data-go="report">Match report</button></div>';
+  if (c) c.hidden = true;
+  const center = document.querySelector('.match-center');
+  if (center && !document.getElementById('final-cta')) {
+    const m = live.match;
+    const div = document.createElement('div');
+    div.className = 'final-cta';
+    div.id = 'final-cta';
+    div.innerHTML = `<span class="final-label">Full time · ${ctx.esc(m.home.name)} ${m.home.score} - ${m.away.score} ${ctx.esc(m.away.name)}</span>
+      <button class="btn primary kickoff-big" data-go="report">Match report</button>`;
+    center.querySelector('.stage-wrap')?.after(div);
+  }
 }
 
 // Leaving the match screen: stop the clock. The match waits for you.
