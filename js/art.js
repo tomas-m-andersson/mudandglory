@@ -74,6 +74,9 @@ export function crestHTML(name, size = 32) {
 }
 
 export const trophyHTML = (size = 64, kind = 'village_league') => cell4(`assets/trophies/${kind}.png`, SP.trophy, size, 'trophy');
+// The assistant coach's faces, one per mood (4x4 sheet).
+export const ASSISTANT_FACES = { neutral: 0, happy: 1, laughing: 2, proud: 3, worried: 4, scared: 5, angry: 6, furious: 7, thinking: 8, sly: 9, bored: 10, tired: 11, surprised: 12, wink: 13, crying: 14, asleep: 15 };
+export const assistantHTML = (mood = 'neutral', size = 64) => cell4('assets/staff/assistant.png', ASSISTANT_FACES[mood] ?? 0, size, 'portrait');
 export const chairmanHTML = (size = 64) => cell4('assets/staff/chairman.png', SP.chairman, size, 'portrait');
 export const emblemHTML = (size = 96) => cell4('assets/ui/emblem.png', SP.emblem, size, 'emblem');
 

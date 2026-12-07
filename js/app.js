@@ -4,14 +4,14 @@ import { ghLoad, ghSave, ghList } from './github.js';
 import { pruneBonds } from './chem.js';
 import { ASSISTANT, briefing, needsBriefing } from './assistant.js';
 import { pickLineup, userLineup, placeInXI, FORMATIONS } from './match.js';
-import { initArt, preload, PLAYER_SHEETS, faceHTML, crestHTML, spriteHTML, hydrate, iconHTML, trophyHTML, chairmanHTML, emblemHTML, pitchFor } from './art.js';
+import { initArt, preload, PLAYER_SHEETS, faceHTML, crestHTML, spriteHTML, hydrate, iconHTML, trophyHTML, chairmanHTML, assistantHTML, emblemHTML, pitchFor } from './art.js';
 import { FOCUS, INTENSITY, DEFAULT_TRAINING, needFor, capFor, sessionsOf, SESSION_DAYS } from './training.js';
 import { ARENAS, SQUAD_MAX, SQUAD_MIN, TICKET, ALE, sponsorFor, prizeFor, TAVERN_COST, DEBT_LIMIT, money, wageBill, upkeep, demand, startBuilding, checkConstruction, constructionDate, releaseCost, extendOffer, seasonContracts, recruitPool, tryoutPool, bookTryouts, TRYOUT_COST, marketPool, marketPlayer, buyPlayer, acceptOffer, transferValue, signPlayer } from './club.js';
 import { ensurePyramid, leagueTable, zone, LEAGUES, topUpSquad, createLeague, startNewSeason, userFixture, table, rounds, ordinal, hasPlayed, awayKit, club as getClub, fixtureDate, seasonStart, seasonEnd, addDays, weekday, dayLabel, MONTHS, WEEKDAYS } from './league.js';
 import { setPiecesPanel, openCoach, closeCoach, coachPick, coachSub, coachShort, coachRole, coachFormation, coachTempo } from './matchday.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, sessionText, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.14.0';
+const VERSION = '0.14.1';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -1646,7 +1646,7 @@ function drawBriefing() {
   const same = b.plan.every((x, i) => x.focus === sess[i].focus && x.intensity === sess[i].intensity);
   box.innerHTML = `<div class="panel coach briefing">
     <div class="brief-head">
-      <div class="brief-face mood-${b.mood}">${faceHTML(ASSISTANT, 96)}</div>
+      <div class="brief-face mood-${b.mood}">${assistantHTML(b.mood, window.innerWidth < 700 ? 80 : 128)}</div>
       <div><h2>Weekly briefing</h2><p class="small muted">${esc(ASSISTANT.name)}, ${ASSISTANT.title.toLowerCase()} · ${dayLabel(game.date)}</p>
         <div class="speech">${b.lines.map(l => `<p>${esc(l)}</p>`).join('')}</div></div>
     </div>

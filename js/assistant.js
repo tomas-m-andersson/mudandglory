@@ -72,10 +72,12 @@ export function briefing(game, data) {
   const lines = [];
   let s1 = { focus: 'Fitness', intensity: 'Normal' }, s2 = { focus: 'Tactics', intensity: 'Light' };
   const gap = us.rating - them.rating;
-  let mood = gap >= 1 ? 'happy' : gap <= -1 ? 'worried' : 'neutral';
+  let mood = gap >= 2 ? 'proud' : gap >= 1 ? 'happy' : gap <= -2 ? 'scared' : gap <= -1 ? 'worried' : 'thinking';
 
   if (gap <= -1.5) lines.push(`Boss, ${opp.name} are better than us on paper. Much better. We need a plan, and maybe a miracle.`);
+  else if (gap <= -0.8) lines.push(`${opp.name} are a bit better than us. We need to be sharp, boss.`);
   else if (gap >= 1.5) lines.push(`${opp.name}? We should beat this lot. Use the week to make the lads better, not to rest.`);
+  else if (gap >= 0.8) lines.push(`We are a bit better than ${opp.name}. A bit. Do not tell the lads, they get lazy.`);
   else lines.push(`${opp.name} are about as good as us. Small things will decide it.`);
 
   // What to train: find our biggest problem against them.
@@ -94,7 +96,7 @@ export function briefing(game, data) {
   if (us.condition < 78 || tired.length >= 3) {
     s1.intensity = 'Light'; s2 = { focus: s2.focus, intensity: 'Rest' };
     lines.push(`Half the lads can barely walk (average condition ${us.condition}%). Light on Tuesday, rest on Thursday.`);
-    mood = mood === 'happy' ? 'neutral' : 'worried';
+    mood = 'tired';
   } else if (gap >= 1.5 && injured.length < 3) {
     s1.intensity = 'Hard';
     lines.push(`Legs are fresh. Let's work them hard on Tuesday, they have time to recover before Saturday.`);
@@ -102,8 +104,10 @@ export function briefing(game, data) {
   if (injured.length >= 3) {
     if (s1.intensity === 'Hard') s1.intensity = 'Normal';
     lines.push(`${injured.length} players are injured already. No hard training, we cannot lose more.`);
+    if (injured.length >= 5) mood = 'crying';
   }
   if (star) lines.push(`Watch out for ${star.name}, their best player (${data.raceById[star.race].name}, rating ${overall(star)}).`);
+  if (opp.tactics.aggression === 'Dirty' && mood === 'thinking') mood = 'angry';
   if (mainRaces.some(([r]) => r === 'gnoll')) lines.push(`They have gnolls. Once someone bleeds, the gnolls go mad. Keep it clean early.`);
   if (unhappy.length) lines.push(`${unhappy.map(p => p.name).join(', ')} ${unhappy.length === 1 ? 'is' : 'are'} sulking. A Light or Rest day lifts their mood.`);
   if (expiring.length && game.league.round >= Math.floor(game.league.clubs.length)) lines.push(`${expiring.length} contracts run out at the end of the season. Look at the Contracts tab.`);

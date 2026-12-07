@@ -1158,3 +1158,5 @@ body.dragging, body.dragging * { cursor: grabbing !important; }
 @media (max-width: 699px) { .sess-row { grid-template-columns: 1fr 1fr; } .sess-row strong, .sess-row > span { grid-column: 1 / -1; } }
 .choice-grid.four { grid-template-columns: repeat(2, 1fr); }
 @media (min-width: 1000px) { .choice-grid.four { grid-template-columns: repeat(4, 1fr); } }
+.brief-face.mood-happy, .brief-face.mood-proud { border-color: #6f9a3e; }
+.brief-face.mood-worried, .brief-face.mood-scared, .brief-face.mood-crying, .brief-face.mood-angry { border-color: var(--blood-hi); }
