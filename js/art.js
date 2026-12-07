@@ -158,6 +158,10 @@ export function pitchFor(arenaName) {
 
 const GOAL_X = 248; // left edge of the goal frame in the *_goal pitch pictures
 
+// Player sheets whose catching picture shows the keeper holding the ball.
+const CATCH_HOLDS_BALL = new Set(['dwarf_a', 'dwarf_b', 'golem_a', 'golem_b', 'hobgoblin_a', 'hobgoblin_b', 'human_a', 'human_b', 'human_c',
+  'lizardfolk_a', 'lizardfolk_b', 'ogre_a', 'ogre_b', 'orc_a', 'troll_a', 'troll_b']);
+
 export class Stage {
   constructor(canvas, { home, away, pitch, crowd, gore, seed }) {
     this.cv = canvas;
@@ -235,7 +239,7 @@ export class Stage {
 
   sheetFor(who) {
     const l = look(who.p);
-    return { url: `assets/players/${l.sheet}.png`, poses: SP.players[l.sheet], kit: this[who.side].kit };
+    return { sheet: l.sheet, url: `assets/players/${l.sheet}.png`, poses: SP.players[l.sheet], kit: this[who.side].kit };
   }
 
   // Draw one 32x32 cell, scaled, with its feet at (x, y). flip = face left.
@@ -319,11 +323,16 @@ export class Stage {
         const kickT = 0.45, flyT = 0.7;
         const k = (t - kickT) / flyT;
         this.actor(sc.a, t < kickT ? 'run' : t < kickT + 0.5 || sc.kind !== 'goal' ? 'kick' : 'celebrate', t < kickT ? ease(120, 180, t / kickT) : 180);
-        const gkPose = t < kickT + 0.15 ? 'idle' : sc.kind === 'save' ? 'catch' : 'dive';
+        // Only one ball is ever on screen. Kicking and diving pictures have no ball in them:
+        // the ball is drawn on its own. A keeper who catches it holds it in his catching picture,
+        // so he only takes that pose once the ball reaches him.
+        const caught = sc.kind === 'save' && k >= 1;
+        const gkPose = t < kickT + 0.15 ? 'idle' : sc.kind === 'save' ? (caught ? 'catch' : 'idle') : 'dive';
         this.actor(sc.gk, gkPose, sc.kind === 'save' ? 292 : 285, { flip: true, y: gkPose === 'dive' ? GROUND - 6 : GROUND });
+        const heldInPicture = sc.gk && CATCH_HOLDS_BALL.has(this.sheetFor(sc.gk).sheet);
         if (t < kickT) this.ball(ease(140, 200, t / kickT), GROUND - 4, spin);
         else if (sc.kind === 'goal') this.ball(ease(205, 326, k), ease(GROUND - 10, GROUND - 40, k) + (k > 1 ? Math.min(30, (k - 1) * 40) : 0), spin);
-        else if (sc.kind === 'save') { if (k < 1) this.ball(ease(205, 284, k), ease(GROUND - 10, GROUND - 36, k), spin); }
+        else if (sc.kind === 'save') { if (!caught || !heldInPicture) this.ball(ease(205, 284, k), ease(GROUND - 10, GROUND - 36, k), caught ? 0 : spin); }
         else this.ball(ease(205, 360, k), ease(GROUND - 10, 60, k), spin);
         if (sc.crit && t > kickT && t < kickT + 0.4) this.cell('assets/fx/hits.png', 48 + Math.floor(t * 20) % 4, 200, GROUND - 16, { scale: 1.5 });
         break;
