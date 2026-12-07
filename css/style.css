@@ -1071,3 +1071,12 @@ body.dragging, body.dragging * { cursor: grabbing !important; }
 .prow.picked { border-image-source: url(../assets/ui/k_field_focus.png); }
 .pick-hint { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 var(--gap); padding: 8px 12px; background: var(--panel2); border-left: 4px solid var(--gold); }
 .pick-hint .btn { min-height: var(--btn-h-compact); }
+
+/* The pitch picture (drawn lying down, turned upright: goals at the top and bottom). */
+.pitch-v {
+  aspect-ratio: 192 / 344; margin: 0 auto 12px; max-width: 100%;
+  background: url(../assets/ui/pitch_top.png) center / 100% 100% no-repeat;
+  image-rendering: pixelated; border: 3px solid #2a3a18; outline: none; box-shadow: 3px 3px 0 #0e0b08;
+}
+.pitch-v .pl, .pitch-v .goal-v { display: none; }
+@media (min-width: 1000px) { .pitch-v { width: min(100%, calc((100vh - 300px) * 192 / 344)); min-width: 300px; } }

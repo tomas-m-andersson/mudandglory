@@ -10,7 +10,7 @@ import { ensurePyramid, leagueTable, zone, LEAGUES, topUpSquad, createLeague, st
 import { setPiecesPanel, openCoach, closeCoach, coachPick, coachSub, coachShort, coachRole, coachFormation, coachTempo } from './matchday.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.12.0';
+const VERSION = '0.12.1';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -642,7 +642,7 @@ function screenSquad() {
 // A pitch seen from above, goals at the top and bottom. Your team attacks upwards.
 function pitchHtml(lu) {
   const byId = Object.fromEntries(game.players.map(p => [p.id, p]));
-  const ROW_Y = { GK: 90, DEF: 69, MID: 45, FWD: 20 };
+  const ROW_Y = { GK: 85, DEF: 67, MID: 46, FWD: 24 };
   const rows = { GK: [], DEF: [], MID: [], FWD: [] };
   const slotOf = {};
   lu.xi.forEach((x, i) => { slotOf[x.id] = i; if (byId[x.id]) rows[x.role].push(byId[x.id]); });
@@ -654,13 +654,7 @@ function pitchHtml(lu) {
       ${faceHTML(p, 40)}<span class="ptoken-ovr ${ovrClass(overall(p))}">${overall(p)}</span>
       <span class="ptoken-name">${p.id === cap ? '<span class="capt">C</span> ' : ''}${esc(short(p.name))}</span></button>`;
   })).join('');
-  return `<div class="pitch-v">
-    <span class="pl half"></span><span class="pl circle"></span><span class="pl spot mid"></span>
-    <span class="pl box top"></span><span class="pl six top"></span><span class="pl spot pen-top"></span>
-    <span class="pl box bottom"></span><span class="pl six bottom"></span><span class="pl spot pen-bottom"></span>
-    <span class="goal-v top"></span><span class="goal-v bottom"></span>
-    ${tokens}
-  </div>`;
+  return `<div class="pitch-v">${tokens}</div>`;
 }
 
 function statBar(k, v) {
