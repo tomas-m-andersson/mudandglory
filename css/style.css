@@ -1080,3 +1080,6 @@ body.dragging, body.dragging * { cursor: grabbing !important; }
 }
 .pitch-v .pl, .pitch-v .goal-v { display: none; }
 @media (min-width: 1000px) { .pitch-v { width: min(100%, calc((100vh - 300px) * 192 / 344)); min-width: 300px; } }
+.roles-page { max-width: 640px; }
+.roles-page > .panel { margin: 0; }
+@media (min-width: 1000px) { .squad-layout { grid-template-areas: "left right"; grid-template-rows: auto; } }

@@ -10,7 +10,7 @@ import { ensurePyramid, leagueTable, zone, LEAGUES, topUpSquad, createLeague, st
 import { setPiecesPanel, openCoach, closeCoach, coachPick, coachSub, coachShort, coachRole, coachFormation, coachTempo } from './matchday.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.12.1';
+const VERSION = '0.12.2';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -594,8 +594,13 @@ function leagueStatsHtml() {
 function screenSquad() {
   if (squadView === 'stats') {
     return layout(`<div class="cal-top"><h1>Squad</h1><span class="muted">${game.players.length} / ${SQUAD_MAX} players</span></div>
-      <div class="seg tabs small-seg"><button data-act="squad-view" data-v="list">Players</button><button class="on" data-act="squad-view" data-v="stats">Statistics</button></div>
+      ${squadTabs()}
       ${squadStatsHtml()}`, 'squad');
+  }
+  if (squadView === 'roles') {
+    return layout(`<div class="cal-top"><h1>Squad</h1><span class="muted">${game.players.length} / ${SQUAD_MAX} players</span></div>
+      ${squadTabs()}
+      <div class="roles-page">${setPiecesPanel()}</div>`, 'squad');
   }
   const lu = userLineup(game);
   const startRole = Object.fromEntries(lu.xi.map(x => [x.id, x.role]));
@@ -619,8 +624,7 @@ function screenSquad() {
       </div></div>`;
   }).join('');
   return layout(`<div class="cal-top"><h1>Squad</h1><span class="muted">${game.players.length} / ${SQUAD_MAX} players · Wages ${wageBill(game)} gold / week</span></div>
-    <div class="tab-row"><div class="seg tabs small-seg"><button class="on" data-act="squad-view" data-v="list">Players</button><button data-act="squad-view" data-v="stats">Statistics</button></div>
-      <button class="btn" data-go="recruit">Recruit players</button></div>
+    ${squadTabs()}
     ${pickedForXI ? `<p class="pick-hint">Now tap a player on the pitch to swap with ${esc(game.players.find(p => p.id === pickedForXI)?.name || '')}. <button class="btn small-btn" data-act="xi-cancel">Cancel</button></p>` : ''}
     <div class="squad-layout">
       <div class="squad-left">
@@ -635,7 +639,6 @@ function screenSquad() {
       <div class="squad-right">
         <div class="squad-groups">${groups}</div>
       </div>
-      <div class="squad-sp-cell">${setPiecesPanel()}</div>
     </div>`, 'squad');
 }
 
@@ -655,6 +658,12 @@ function pitchHtml(lu) {
       <span class="ptoken-name">${p.id === cap ? '<span class="capt">C</span> ' : ''}${esc(short(p.name))}</span></button>`;
   })).join('');
   return `<div class="pitch-v">${tokens}</div>`;
+}
+
+function squadTabs() {
+  const tab = (v, label) => `<button class="${squadView === v ? 'on' : ''}" data-act="squad-view" data-v="${v}">${label}</button>`;
+  return `<div class="tab-row"><div class="seg tabs small-seg">${tab('list', 'Players')}${tab('stats', 'Statistics')}${tab('roles', 'Captain and set pieces')}</div>
+    <button class="btn" data-go="recruit">Recruit players</button></div>`;
 }
 
 function statBar(k, v) {
