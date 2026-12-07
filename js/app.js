@@ -2,6 +2,7 @@ import { STATS, STAT_NAMES, POSITIONS, POS_NAMES, rng, overall, makeSquad, villa
 import { loadSettings, saveSettings, loadGame, saveGame, deleteGame, deleteSave, loadSave, setActiveSave, listSaves, newSlotId, storageUsedKB, fmtDateTime, isValidSave } from './state.js';
 import { ghLoad, ghSave, ghList } from './github.js';
 import { pruneBonds } from './chem.js';
+import { pickLineup, FORMATIONS } from './match.js';
 import { initArt, preload, PLAYER_SHEETS, faceHTML, crestHTML, spriteHTML, hydrate, iconHTML, trophyHTML, chairmanHTML, emblemHTML, pitchFor } from './art.js';
 import { FOCUS, INTENSITY, DEFAULT_TRAINING, needFor, capFor } from './training.js';
 import { ARENAS, SQUAD_MAX, SQUAD_MIN, TICKET, ALE, sponsorFor, prizeFor, TAVERN_COST, DEBT_LIMIT, money, wageBill, upkeep, demand, startBuilding, checkConstruction, constructionDate, releaseCost, extendOffer, seasonContracts, recruitPool, tryoutPool, bookTryouts, TRYOUT_COST, marketPool, marketPlayer, buyPlayer, acceptOffer, transferValue, signPlayer } from './club.js';
@@ -9,7 +10,7 @@ import { ensurePyramid, leagueTable, zone, LEAGUES, topUpSquad, createLeague, st
 import { setPiecesPanel, openCoach, closeCoach, coachPick, coachSub, coachShort, coachRole, coachFormation, coachTempo } from './matchday.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.10.2';
+const VERSION = '0.11.0';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -596,17 +597,21 @@ function screenSquad() {
       <div class="seg tabs small-seg"><button data-act="squad-view" data-v="list">Players</button><button class="on" data-act="squad-view" data-v="stats">Statistics</button></div>
       ${squadStatsHtml()}`, 'squad');
   }
+  const lu = pickLineup(game.players, game.tactics.formation);
+  const startRole = Object.fromEntries(lu.xi.map(x => [x.id, x.role]));
+  const onBench = new Set(lu.bench);
   const groups = POSITIONS.map(pos => {
     const list = game.players.filter(p => p.pos === pos).sort((a, b) => overall(b) - overall(a));
     return `<div class="squad-group">
       <h2 class="group-title">${POS_NAMES[pos]} <span class="muted small">${list.length}</span></h2>
       <div class="plist">
         ${list.map(p => `
-          <button class="prow panel" data-go="player/${p.id}">
+          <button class="prow panel ${startRole[p.id] ? 'starting' : ''}" data-go="player/${p.id}">
             ${faceHTML(p, 48)}
             <span class="ovr ${ovrClass(overall(p))}">${overall(p)}</span>
-            <span class="pinfo"><span class="pname">${esc(p.name)}</span>
+            <span class="pinfo"><span class="pname">${esc(p.name)}${p.id === game.setPieces?.captain ? ' <span class="capt">C</span>' : ''}</span>
               <span class="muted small">${raceName(p.race)} · ${p.pos} · Age ${p.age}</span>
+              ${startRole[p.id] ? `<span class="small start-tag">Starts${startRole[p.id] !== p.pos ? ` as ${startRole[p.id]}` : ''}</span>` : onBench.has(p.id) ? '<span class="small muted">Bench</span>' : ''}
               ${p.injury ? `<span class="small injured">${esc(p.injury.name)}, ${p.injury.weeks} ${p.injury.weeks === 1 ? 'week' : 'weeks'}</span>` : ''}
               ${p.suspended ? `<span class="small injured">Suspended, ${p.suspended} ${p.suspended === 1 ? 'match' : 'matches'}</span>` : ''}</span>
             <span class="cond" title="Condition"><span style="width:${p.condition}%"></span></span>
@@ -615,9 +620,44 @@ function screenSquad() {
   }).join('');
   return layout(`<div class="cal-top"><h1>Squad</h1><span class="muted">${game.players.length} / ${SQUAD_MAX} players · Wages ${wageBill(game)} gold / week</span></div>
     <div class="seg tabs small-seg"><button class="on" data-act="squad-view" data-v="list">Players</button><button data-act="squad-view" data-v="stats">Statistics</button></div>
-    <div class="row-buttons left"><button class="btn small-btn" data-go="recruit">Recruit players</button></div>
-    <div class="squad-groups">${groups}</div>
-    <div class="squad-sp">${setPiecesPanel()}</div>`, 'squad');
+    <div class="squad-layout">
+      <div class="squad-left">
+        <section class="panel pitch-panel">
+          <div class="pitch-head"><h2>Starting eleven</h2>
+            <select data-tac="formation" aria-label="Formation">${Object.keys(FORMATIONS).map(f => `<option ${f === game.tactics.formation ? 'selected' : ''}>${f}</option>`).join('')}</select></div>
+          ${pitchHtml(lu)}
+          <p class="small muted">The best fit for each position is picked automatically. Injured and suspended players sit out.</p>
+        </section>
+      </div>
+      <div class="squad-right">
+        <div class="row-buttons left"><button class="btn" data-go="recruit">Recruit players</button></div>
+        <div class="squad-groups">${groups}</div>
+      </div>
+      <div class="squad-sp-cell">${setPiecesPanel()}</div>
+    </div>`, 'squad');
+}
+
+// A pitch seen from above, goals at the top and bottom. Your team attacks upwards.
+function pitchHtml(lu) {
+  const byId = Object.fromEntries(game.players.map(p => [p.id, p]));
+  const ROW_Y = { GK: 90, DEF: 69, MID: 45, FWD: 20 };
+  const rows = { GK: [], DEF: [], MID: [], FWD: [] };
+  for (const x of lu.xi) if (byId[x.id]) rows[x.role].push(byId[x.id]);
+  const cap = game.setPieces?.captain;
+  const short = n => { const w = n.split(' '); return w.length > 1 && w[1] !== 'the' ? w[0] : n.length > 12 ? w[0] : n; };
+  const tokens = Object.entries(rows).flatMap(([role, list]) => list.map((p, i) => {
+    const x = list.length === 1 ? 50 : 12 + (76 * i) / (list.length - 1);
+    return `<button class="ptoken" style="left:${x}%;top:${ROW_Y[role]}%" data-go="player/${p.id}" title="${esc(p.name)} (${role})">
+      ${faceHTML(p, 40)}<span class="ptoken-ovr ${ovrClass(overall(p))}">${overall(p)}</span>
+      <span class="ptoken-name">${p.id === cap ? '<span class="capt">C</span> ' : ''}${esc(short(p.name))}</span></button>`;
+  })).join('');
+  return `<div class="pitch-v">
+    <span class="pl half"></span><span class="pl circle"></span><span class="pl spot mid"></span>
+    <span class="pl box top"></span><span class="pl six top"></span><span class="pl spot pen-top"></span>
+    <span class="pl box bottom"></span><span class="pl six bottom"></span><span class="pl spot pen-bottom"></span>
+    <span class="goal-v top"></span><span class="goal-v bottom"></span>
+    ${tokens}
+  </div>`;
 }
 
 function statBar(k, v) {
