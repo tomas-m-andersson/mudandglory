@@ -2,7 +2,7 @@ import { STATS, STAT_NAMES, POSITIONS, POS_NAMES, rng, overall, makeSquad, villa
 import { loadSettings, saveSettings, loadGame, saveGame, deleteGame, deleteSave, loadSave, setActiveSave, listSaves, newSlotId, storageUsedKB, fmtDateTime, isValidSave } from './state.js';
 import { ghLoad, ghSave, ghList } from './github.js';
 import { pruneBonds } from './chem.js';
-import { pickLineup, FORMATIONS } from './match.js';
+import { pickLineup, userLineup, placeInXI, FORMATIONS } from './match.js';
 import { initArt, preload, PLAYER_SHEETS, faceHTML, crestHTML, spriteHTML, hydrate, iconHTML, trophyHTML, chairmanHTML, emblemHTML, pitchFor } from './art.js';
 import { FOCUS, INTENSITY, DEFAULT_TRAINING, needFor, capFor } from './training.js';
 import { ARENAS, SQUAD_MAX, SQUAD_MIN, TICKET, ALE, sponsorFor, prizeFor, TAVERN_COST, DEBT_LIMIT, money, wageBill, upkeep, demand, startBuilding, checkConstruction, constructionDate, releaseCost, extendOffer, seasonContracts, recruitPool, tryoutPool, bookTryouts, TRYOUT_COST, marketPool, marketPlayer, buyPlayer, acceptOffer, transferValue, signPlayer } from './club.js';
@@ -10,7 +10,7 @@ import { ensurePyramid, leagueTable, zone, LEAGUES, topUpSquad, createLeague, st
 import { setPiecesPanel, openCoach, closeCoach, coachPick, coachSub, coachShort, coachRole, coachFormation, coachTempo } from './matchday.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.11.2';
+const VERSION = '0.12.0';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -597,7 +597,7 @@ function screenSquad() {
       <div class="seg tabs small-seg"><button data-act="squad-view" data-v="list">Players</button><button class="on" data-act="squad-view" data-v="stats">Statistics</button></div>
       ${squadStatsHtml()}`, 'squad');
   }
-  const lu = pickLineup(game.players, game.tactics.formation);
+  const lu = userLineup(game);
   const startRole = Object.fromEntries(lu.xi.map(x => [x.id, x.role]));
   const onBench = new Set(lu.bench);
   const groups = POSITIONS.map(pos => {
@@ -606,7 +606,7 @@ function screenSquad() {
       <h2 class="group-title">${POS_NAMES[pos]} <span class="muted small">${list.length}</span></h2>
       <div class="plist">
         ${list.map(p => `
-          <button class="prow panel ${startRole[p.id] ? 'starting' : ''}" data-go="player/${p.id}">
+          <button class="prow panel ${startRole[p.id] ? 'starting' : ''} ${pickedForXI === p.id ? 'picked' : ''}" data-go="player/${p.id}" data-drag="${p.id}">
             ${faceHTML(p, 48)}
             <span class="ovr ${ovrClass(overall(p))}">${overall(p)}</span>
             <span class="pinfo"><span class="pname">${esc(p.name)}${p.id === game.setPieces?.captain ? ' <span class="capt">C</span>' : ''}</span>
@@ -619,18 +619,20 @@ function screenSquad() {
       </div></div>`;
   }).join('');
   return layout(`<div class="cal-top"><h1>Squad</h1><span class="muted">${game.players.length} / ${SQUAD_MAX} players · Wages ${wageBill(game)} gold / week</span></div>
-    <div class="seg tabs small-seg"><button class="on" data-act="squad-view" data-v="list">Players</button><button data-act="squad-view" data-v="stats">Statistics</button></div>
+    <div class="tab-row"><div class="seg tabs small-seg"><button class="on" data-act="squad-view" data-v="list">Players</button><button data-act="squad-view" data-v="stats">Statistics</button></div>
+      <button class="btn" data-go="recruit">Recruit players</button></div>
+    ${pickedForXI ? `<p class="pick-hint">Now tap a player on the pitch to swap with ${esc(game.players.find(p => p.id === pickedForXI)?.name || '')}. <button class="btn small-btn" data-act="xi-cancel">Cancel</button></p>` : ''}
     <div class="squad-layout">
       <div class="squad-left">
         <section class="panel pitch-panel">
           <div class="pitch-head"><h2>Starting eleven</h2>
             <select data-tac="formation" aria-label="Formation">${Object.keys(FORMATIONS).map(f => `<option ${f === game.tactics.formation ? 'selected' : ''}>${f}</option>`).join('')}</select></div>
           ${pitchHtml(lu)}
-          <p class="small muted">The best fit for each position is picked automatically. Injured and suspended players sit out.</p>
+          <p class="small muted">${game.manualXI ? 'Your own eleven. ' : 'Picked automatically: the best fit for each position. '}Drag a player card onto a player on the pitch to swap them, or drag players on the pitch to swap places. On a phone: hold a card, then tap a player on the pitch. Injured and suspended players are replaced by the best fit.</p>
+          ${game.manualXI ? '<div class="row-buttons"><button class="btn" data-act="xi-auto">Pick automatically</button></div>' : ''}
         </section>
       </div>
       <div class="squad-right">
-        <div class="row-buttons left"><button class="btn" data-go="recruit">Recruit players</button></div>
         <div class="squad-groups">${groups}</div>
       </div>
       <div class="squad-sp-cell">${setPiecesPanel()}</div>
@@ -642,12 +644,13 @@ function pitchHtml(lu) {
   const byId = Object.fromEntries(game.players.map(p => [p.id, p]));
   const ROW_Y = { GK: 90, DEF: 69, MID: 45, FWD: 20 };
   const rows = { GK: [], DEF: [], MID: [], FWD: [] };
-  for (const x of lu.xi) if (byId[x.id]) rows[x.role].push(byId[x.id]);
+  const slotOf = {};
+  lu.xi.forEach((x, i) => { slotOf[x.id] = i; if (byId[x.id]) rows[x.role].push(byId[x.id]); });
   const cap = game.setPieces?.captain;
   const short = n => { const w = n.split(' '); return w.length > 1 && w[1] !== 'the' ? w[0] : n.length > 12 ? w[0] : n; };
   const tokens = Object.entries(rows).flatMap(([role, list]) => list.map((p, i) => {
     const x = list.length === 1 ? 50 : 12 + (76 * i) / (list.length - 1);
-    return `<button class="ptoken" style="left:${x}%;top:${ROW_Y[role]}%" data-go="player/${p.id}" title="${esc(p.name)} (${role})">
+    return `<button class="ptoken ${pickedForXI === p.id ? 'picked' : ''}" style="left:${x}%;top:${ROW_Y[role]}%" data-go="player/${p.id}" data-drag="${p.id}" data-slot="${slotOf[p.id]}" title="${esc(p.name)} (${role})">
       ${faceHTML(p, 40)}<span class="ptoken-ovr ${ovrClass(overall(p))}">${overall(p)}</span>
       <span class="ptoken-name">${p.id === cap ? '<span class="capt">C</span> ' : ''}${esc(short(p.name))}</span></button>`;
   })).join('');
@@ -1199,6 +1202,8 @@ const actions = {
   'match-continue'() { continueMatch(); },
   'match-pause'() { togglePause(); },
   'coach-open'() { openCoach(); },
+  'xi-auto'() { delete game.manualXI; pickedForXI = null; persist(); render(); },
+  'xi-cancel'() { pickedForXI = null; render(); },
   'coach-close'() { closeCoach(); },
   'coach-pick'(btn) { coachPick(btn.dataset.kind, btn.dataset.id); },
   'coach-sub'() { coachSub(); },
@@ -1274,6 +1279,103 @@ async function importFile(input) {
   if (!isValidSave(g)) { toast('That file is not a valid save.', 'bad'); return; }
   await addSave(g, 'imported', g.ghPath);
 }
+
+// ---------- choosing the eleven: drag a player onto the pitch ----------
+
+let pickedForXI = null; // phone: a player picked with a long press, waiting for a tap on the pitch
+let drag = null;
+let swallowClick = false;
+
+function dropOnSlot(playerId, slot) {
+  const p = game.players.find(x => x.id === playerId);
+  if (!p) return;
+  if (p.injury || p.suspended || p.dead) { toast(`${p.name} cannot play: ${p.injury ? 'injured' : 'suspended'}.`, 'bad'); return; }
+  if (placeInXI(game, playerId, slot)) { persist(); render(); }
+}
+
+function endDrag() {
+  if (!drag) return;
+  clearTimeout(drag.timer);
+  drag.ghost?.remove();
+  document.querySelectorAll('.ptoken.drop-over').forEach(x => x.classList.remove('drop-over'));
+  document.body.classList.remove('dragging');
+  drag = null;
+}
+
+function startDrag() {
+  if (!drag || drag.started) return;
+  drag.started = true;
+  if (drag.touch) {
+    // On a phone: pick the player, then tap a place on the pitch.
+    pickedForXI = drag.id;
+    swallowClick = true;
+    setTimeout(() => { swallowClick = false; }, 800);
+    endDrag();
+    render();
+    if (navigator.vibrate) navigator.vibrate(30);
+    return;
+  }
+  const face = drag.el.querySelector('.face');
+  const g = (face || drag.el).cloneNode(true);
+  g.classList.add('drag-ghost');
+  document.body.appendChild(g);
+  drag.ghost = g;
+  document.body.classList.add('dragging');
+}
+
+document.addEventListener('pointerdown', e => {
+  const el = e.target.closest('[data-drag]');
+  if (!el || e.button > 0 || !document.querySelector('.pitch-v')) return;
+  drag = { id: el.dataset.drag, el, x: e.clientX, y: e.clientY, started: false, touch: e.pointerType !== 'mouse' };
+  if (drag.touch) drag.timer = setTimeout(startDrag, 400);
+});
+document.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dist = Math.hypot(e.clientX - drag.x, e.clientY - drag.y);
+  if (!drag.started) {
+    if (drag.touch) { if (dist > 10) endDrag(); return; }
+    if (dist < 6) return;
+    startDrag();
+  }
+  if (!drag?.ghost) return;
+  drag.ghost.style.left = `${e.clientX}px`;
+  drag.ghost.style.top = `${e.clientY}px`;
+  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.ptoken[data-slot]');
+  document.querySelectorAll('.ptoken.drop-over').forEach(x => { if (x !== over) x.classList.remove('drop-over'); });
+  if (over) over.classList.add('drop-over');
+});
+document.addEventListener('pointerup', e => {
+  if (!drag) return;
+  if (drag.started && !drag.touch) {
+    swallowClick = true;
+    setTimeout(() => { swallowClick = false; }, 50); // the click that ends a drag, if any, comes right away
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.ptoken[data-slot]');
+    const id = drag.id;
+    endDrag();
+    if (over) dropOnSlot(id, Number(over.dataset.slot));
+    return;
+  }
+  endDrag();
+});
+document.addEventListener('pointercancel', endDrag);
+document.addEventListener('contextmenu', e => { if (e.target.closest('[data-drag]') && document.querySelector('.pitch-v')) e.preventDefault(); });
+// After a drag, or while a player is picked on a phone, a tap does not open the player card.
+document.addEventListener('click', e => {
+  if (swallowClick) { swallowClick = false; e.preventDefault(); e.stopPropagation(); return; }
+  if (pickedForXI) {
+    const slotEl = e.target.closest('.ptoken[data-slot]');
+    if (slotEl) {
+      e.preventDefault(); e.stopPropagation();
+      const id = pickedForXI; pickedForXI = null;
+      dropOnSlot(id, Number(slotEl.dataset.slot));
+      render();
+    } else if (e.target.closest('[data-drag]')) {
+      e.preventDefault(); e.stopPropagation();
+      pickedForXI = e.target.closest('[data-drag]').dataset.drag;
+      render();
+    }
+  }
+}, true);
 
 document.addEventListener('click', e => {
   const goEl = e.target.closest('[data-go]');

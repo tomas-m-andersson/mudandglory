@@ -30,21 +30,43 @@ const TEMPO = {
 };
 
 // Best available XI for a formation, plus up to 5 on the bench.
-export function pickLineup(players, formation) {
+// manual: the manager's own choice, a list of { id, role }. Players who cannot play are replaced
+// by the best one available for that role.
+export function pickLineup(players, formation, manual = null) {
   const avail = players.filter(p => !p.injury && !p.dead && !p.suspended);
+  const ok = new Set(avail.map(p => p.id));
   const used = new Set();
   const xi = [];
   const need = { GK: 1, ...FORMATIONS[formation] };
   const best = list => list.sort((a, b) => overall(b) - overall(a));
   for (const pos of ['GK', 'DEF', 'MID', 'FWD']) {
+    let n = need[pos];
+    for (const m of manual || []) {
+      if (n > 0 && m.role === pos && ok.has(m.id) && !used.has(m.id)) { used.add(m.id); xi.push({ id: m.id, role: pos }); n--; }
+    }
     const cands = best(avail.filter(p => p.pos === pos && !used.has(p.id)));
-    for (let i = 0; i < need[pos]; i++) {
+    for (let i = 0; i < n; i++) {
       const p = cands[i] || best(avail.filter(x => !used.has(x.id)))[0];
       if (p) { used.add(p.id); xi.push({ id: p.id, role: pos }); }
     }
   }
   const bench = best(avail.filter(p => !used.has(p.id))).slice(0, 5).map(p => p.id);
   return { xi, bench };
+}
+
+// The user's starting eleven: their own picks where they made them.
+export const userLineup = game => pickLineup(game.players, game.tactics.formation, game.manualXI);
+
+// Put a player into a place in the eleven (index in the lineup). A player already in the eleven swaps places.
+export function placeInXI(game, playerId, slot) {
+  const xi = userLineup(game).xi.map(x => ({ ...x }));
+  if (!xi[slot]) return false;
+  const from = xi.findIndex(x => x.id === playerId);
+  if (from === slot) return false;
+  if (from >= 0) { xi[from].id = xi[slot].id; }
+  xi[slot].id = playerId;
+  game.manualXI = xi;
+  return true;
 }
 
 // manual: the side whose substitutions the user makes (injured players wait for the user's choice).

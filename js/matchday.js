@@ -8,7 +8,7 @@ const evIcon = (key, n = 1) => Array.from({ length: Math.max(1, n) }, () => icon
 import { trainClub, trainAiClub, DEFAULT_TRAINING } from './training.js';
 import { attendance, weeklyFinances, checkConstruction, seasonPrize, weeklyOffers } from './club.js';
 import { lineupChem, chemistry, chemLabel, addBonds } from './chem.js';
-import { createMatch, pickLineup, summary, matchStats, STAT_ROWS, FORMATIONS, MENTALITIES, AGGRESSIONS, TEMPOS } from './match.js';
+import { createMatch, pickLineup, userLineup, summary, matchStats, STAT_ROWS, FORMATIONS, MENTALITIES, AGGRESSIONS, TEMPOS } from './match.js';
 import { addTeamStats, club, userFixture, applySquad, playOtherMatches, advanceRound, position, hasPlayed, awayKit, rounds, ordinal, fixtureDate, dayLabel } from './league.js';
 
 // Reading time per line: a base plus time per character, so long lines stay longer.
@@ -71,7 +71,7 @@ export function screenPrematch() {
   const thisWeek = game.lastTraining && game.trainedFor === trainingKey(game) ? game.lastTraining : null;
   const { opp, userSide, home } = info;
   const t = game.tactics;
-  const lineup = pickLineup(game.players, t.formation);
+  const lineup = userLineup(game);
   const byId = Object.fromEntries(game.players.map(p => [p.id, p]));
   const injured = game.players.filter(p => p.injury);
   const suspended = game.players.filter(p => p.suspended);
@@ -91,7 +91,7 @@ export function screenPrematch() {
         ${select('aggression', AGGRESSIONS, t.aggression)}
         ${select('tempo', TEMPOS, t.tempo)}
       </div>
-      <p class="small muted">Hard and Dirty win more tackles but bring cards and broken bones, for both sides. Your best players are picked automatically.</p>
+      <p class="small muted">Hard and Dirty win more tackles but bring cards and broken bones, for both sides. Pick your starting eleven on the Squad page.</p>
     </section>
     ${chemPanel(lineup)}
     ${setPiecesPanel()}
@@ -121,7 +121,7 @@ export function setPiecesPanel() {
   const { game, esc } = ctx;
   const sp = game.setPieces || {};
   const avail = game.players.filter(p => !p.dead).sort((a, b) => a.name.localeCompare(b.name));
-  const lu = pickLineup(game.players, game.tactics.formation);
+  const lu = userLineup(game);
   const inXI = new Set(lu.xi.map(x => x.id));
   const best = k => [...avail].filter(p => inXI.has(p.id) && p.pos !== 'GK').sort((a, b) => b.stats[k] - a.stats[k])[0];
   const hint = { penalty: best('SHO'), freeKick: best('TEC'), corner: best('TEC') };
@@ -188,7 +188,8 @@ export function kickoff() {
     oppId: info.opp.id,
     seed: (game.seed + game.season * 100003 + game.league.round * 101 + 1) >>> 0,
     tactics: { ...game.tactics },
-    chem: lineupChem(game.players, pickLineup(game.players, game.tactics.formation), game.bonds).value,
+    chem: lineupChem(game.players, userLineup(game), game.bonds).value,
+    lineup: userLineup(game),
     setPieces: { ...(game.setPieces || {}) },
     settings: { gore: settings.gore, deaths: settings.deaths },
     steps: 0,
@@ -211,7 +212,7 @@ function buildLive() {
   const opp = club(game, pm.oppId);
   const clone = ps => ps.map(p => ({ ...p, stats: { ...p.stats } }));
   const mine = clone(me.players), theirs = clone(opp.players);
-  const myTeam = { name: me.name, kit: me.kit, players: mine, tactics: { ...pm.tactics }, lineup: pickLineup(mine, pm.tactics.formation) };
+  const myTeam = { name: me.name, kit: me.kit, players: mine, tactics: { ...pm.tactics }, lineup: pm.lineup || pickLineup(mine, pm.tactics.formation) };
   const oppTeam = { name: opp.name, kit: opp.kit, players: theirs, tactics: { ...opp.tactics }, lineup: pickLineup(theirs, opp.tactics.formation) };
   myTeam.chem = pm.chem ?? lineupChem(mine, myTeam.lineup, game.bonds).value;
   myTeam.setPieces = { ...(pm.setPieces || {}) };
