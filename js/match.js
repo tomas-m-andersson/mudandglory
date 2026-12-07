@@ -142,9 +142,13 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50, manu
   }
 
   // The chosen taker for a set piece, if he is on the pitch. Otherwise someone suitable steps up.
-  function taker(t, kind, fallback) {
+  // Automatic: the best outfield player on the pitch for the job, the same one the squad page shows.
+  function taker(t, kind, stat) {
     const id = t.setPieces[kind];
-    return (id && active(t).find(x => x.p.id === id)) || fallback();
+    const chosen = id && active(t).find(x => x.p.id === id);
+    if (chosen) return chosen;
+    const field = active(t).filter(x => x.role !== 'GK');
+    return [...(field.length ? field : active(t))].sort((a, b) => b.p.stats[stat] - a.p.stats[stat])[0];
   }
 
   function keeper(t) {
@@ -307,7 +311,7 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50, manu
   }
 
   function corner(att, min) {
-    const tk = taker(att, 'corner', () => pickRole(att, ['MID', 'FWD'], 'TEC', min));
+    const tk = taker(att, 'corner', 'TEC');
     if (!tk) return;
     say(min, 'corner', { a: tk.p.name, team: att.name }, { team: att.side });
     if (r() < (has(tk, 'tinker') ? 0.55 : 0.4)) {
@@ -359,8 +363,8 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50, manu
         a.trick = half;
         if (d20() + 8 >= 15) {
           say(min, 'trick_ok', { a: a.p.name }, { team: att.side });
-          if (r() < 0.35) shoot(att, taker(att, 'penalty', () => pickRole(att, ['FWD'], 'SHO', min)), 6, min, 'penalty');
-          else shoot(att, taker(att, 'freeKick', () => pickRole(att, ['FWD', 'MID'], 'SHO', min)), 0, min, 'free_kick');
+          if (r() < 0.35) shoot(att, taker(att, 'penalty', 'SHO'), 6, min, 'penalty');
+          else shoot(att, taker(att, 'freeKick', 'SHO'), 0, min, 'free_kick');
         } else {
           say(min, 'trick_fail', { a: a.p.name }, { team: att.side });
           card(a, min, false);
@@ -381,7 +385,7 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50, manu
     if (isTackle && r() < 0.35) {
       const foul = tackle(d, a, min);
       if (foul && r() < 0.5) {
-        shoot(att, taker(att, 'freeKick', () => pickRole(att, ['FWD', 'MID'], 'SHO', min)), 0, min, 'free_kick');
+        shoot(att, taker(att, 'freeKick', 'SHO'), 0, min, 'free_kick');
         return;
       }
       if (a.out) return;

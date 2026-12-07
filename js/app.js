@@ -8,10 +8,10 @@ import { initArt, preload, PLAYER_SHEETS, faceHTML, crestHTML, spriteHTML, hydra
 import { FOCUS, INTENSITY, DEFAULT_TRAINING, needFor, capFor, sessionsOf, SESSION_DAYS } from './training.js';
 import { ARENAS, SQUAD_MAX, SQUAD_MIN, TICKET, ALE, sponsorFor, prizeFor, TAVERN_COST, DEBT_LIMIT, money, wageBill, upkeep, demand, startBuilding, checkConstruction, constructionDate, releaseCost, extendOffer, seasonContracts, recruitPool, tryoutPool, bookTryouts, TRYOUT_COST, marketPool, marketPlayer, buyPlayer, acceptOffer, transferValue, signPlayer } from './club.js';
 import { ensurePyramid, leagueTable, zone, LEAGUES, topUpSquad, createLeague, startNewSeason, userFixture, table, rounds, ordinal, hasPlayed, awayKit, club as getClub, fixtureDate, seasonStart, seasonEnd, addDays, weekday, dayLabel, MONTHS, WEEKDAYS } from './league.js';
-import { setPiecesPanel, openCoach, closeCoach, coachPick, coachSub, coachShort, coachRole, coachFormation, coachTempo } from './matchday.js';
+import { setPiecesPanel, jobTakers, openCoach, closeCoach, coachPick, coachSub, coachShort, coachRole, coachFormation, coachTempo } from './matchday.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, sessionText, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.14.1';
+const VERSION = '0.14.2';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -643,8 +643,8 @@ function screenSquad() {
 function squadGroupsHtml(lu) {
   const startRole = Object.fromEntries(lu.xi.map(x => [x.id, x.role]));
   const onBench = new Set(lu.bench);
-  const sp = game.setPieces || {};
-  const jobs = id => [['captain', 'C'], ['penalty', 'Pen'], ['freeKick', 'FK'], ['corner', 'Cor']].filter(([k]) => sp[k] === id).map(([, t]) => `<span class="job-tag">${t}</span>`).join('');
+  const doers = Object.fromEntries(jobTakers(game, lu).map(j => [j.k, j.doer?.id]));
+  const jobs = id => [['captain', 'C'], ['penalty', 'Pen'], ['freeKick', 'FK'], ['corner', 'Cor']].filter(([k]) => doers[k] === id).map(([, t]) => `<span class="job-tag">${t}</span>`).join('');
   return POSITIONS.map(pos => {
     const list = game.players.filter(p => p.pos === pos).sort((a, b) => overall(b) - overall(a));
     return `<div class="squad-group">
@@ -666,38 +666,24 @@ function squadGroupsHtml(lu) {
 }
 
 // Captain and set-piece takers: four places to drop a player on.
-const JOBS = [
-  ['captain', 'Captain', 'DIS', 'Keeps heads cool: fewer fouls and cards. Rallies the team when it is behind.'],
-  ['penalty', 'Penalties', 'SHO', 'Takes the penalties.'],
-  ['freeKick', 'Free kicks', 'TEC', 'Takes shots from free kicks.'],
-  ['corner', 'Corners', 'TEC', 'Takes the corners. A good one means more headers.']
-];
+// jobTakers (matchday.js) decides who does each job, the same way the match does.
 function rolesHtml(lu) {
-  const sp = game.setPieces || {};
-  const inXI = new Set(lu.xi.map(x => x.id));
-  const byId = Object.fromEntries(game.players.map(p => [p.id, p]));
-  const autoPick = k => {
-    if (k === 'captain') return [...lu.xi].map(x => byId[x.id]).filter(Boolean).sort((a, b) => b.stats.DIS + b.level - a.stats.DIS - a.level)[0];
-    const stat = JOBS.find(j => j[0] === k)[2];
-    return lu.xi.map(x => byId[x.id]).filter(p => p && p.pos !== 'GK').sort((a, b) => b.stats[stat] - a.stats[stat])[0];
-  };
-  const slot = ([k, label, stat, note]) => {
-    const p = byId[sp[k]];
-    const shown = p || autoPick(k);
-    const warn = p && !inXI.has(p.id) ? `<span class="small injured">Not in the starting eleven${p.injury ? ', injured' : p.suspended ? ', suspended' : ''}. Someone else takes over.</span>` : '';
-    return `<div class="sp-slot ${p ? 'set' : ''}" data-sp-slot="${k}">
-      <div class="sp-label"><strong>${label}</strong><span class="small muted">${note}</span></div>
+  const slot = j => {
+    const shown = j.doer;
+    const warn = j.out ? `<span class="small injured">${esc(j.chosen.name)} is not in the starting eleven${j.chosen.injury ? ', injured' : j.chosen.suspended ? ', suspended' : ''}. This player takes over.</span>` : '';
+    return `<div class="sp-slot ${j.chosen ? 'set' : ''}" data-sp-slot="${j.k}">
+      <div class="sp-label"><strong>${j.label}</strong><span class="small muted">${j.note}</span></div>
       <div class="sp-player">
-        ${shown ? `${faceHTML(shown, 48)}<span class="ovr ${ovrClass(shown.stats[stat])}" title="${stat}">${shown.stats[stat]}</span>
-          <span class="pinfo"><span class="pname">${esc(shown.name)}</span><span class="small muted">${p ? `Your choice · ${stat} ${shown.stats[stat]}` : `Automatic · ${stat} ${shown.stats[stat]}`}</span>${warn}</span>` : '<span class="muted">Nobody</span>'}
-        ${p ? `<button class="btn small-btn" data-act="sp-auto" data-k="${k}">Automatic</button>` : ''}
+        ${shown ? `${faceHTML(shown, 48)}<span class="ovr ${ovrClass(shown.stats[j.stat])}" title="${j.stat}">${shown.stats[j.stat]}</span>
+          <span class="pinfo"><span class="pname">${esc(shown.name)}</span><span class="small muted">${j.chosen && !j.out ? 'Your choice' : 'Automatic'} · ${j.stat} ${shown.stats[j.stat]}</span>${warn}</span>` : '<span class="muted">Nobody</span>'}
+        ${j.chosen ? `<button class="btn small-btn" data-act="sp-auto" data-k="${j.k}">Automatic</button>` : ''}
       </div>
     </div>`;
   };
   return `<section class="panel roles-panel">
     <h2>Captain and set pieces</h2>
-    ${JOBS.map(slot).join('')}
-    <p class="small muted">Drag a player card onto a job. On a phone: hold a card, then tap a job. The number shows the stat that matters for the job. With Automatic, the best player in the starting eleven does it.</p>
+    ${jobTakers(game, lu).map(slot).join('')}
+    <p class="small muted">Drag a player card onto a job. On a phone: hold a card, then tap a job. The number shows the stat that matters for the job. With Automatic, the best player in the starting eleven does it, and he does it in the match too.</p>
   </section>`;
 }
 
@@ -1343,6 +1329,7 @@ const actions = {
   'coach-open'() { openCoach(); },
   'xi-auto'() { delete game.manualXI; pickedForXI = null; persist(); render(); },
   'xi-cancel'() { pickedForXI = null; render(); },
+  'go-roles'() { squadView = 'roles'; go('squad'); },
   'sp-auto'(btn) { if (game.setPieces) delete game.setPieces[btn.dataset.k]; persist(); render(); },
   'coach-close'() { closeCoach(); },
   'coach-pick'(btn) { coachPick(btn.dataset.kind, btn.dataset.id); },

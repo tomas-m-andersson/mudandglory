@@ -124,31 +124,42 @@ export function screenPrematch() {
     </div>`, 'hub');
 }
 
-// Captain and set-piece takers, chosen between matches.
-const SET_PIECES = [
-  ['captain', 'Captain', 'Keeps heads cool: fewer fouls and cards. Rallies the team when it is behind.'],
-  ['penalty', 'Penalties', ''],
-  ['freeKick', 'Free kicks', ''],
-  ['corner', 'Corners', '']
+// Captain and set-piece takers. One rule for the squad page, match day and the match itself:
+// your choice if he is in the eleven, otherwise the best player in the eleven for the job.
+export const JOBS = [
+  ['captain', 'Captain', 'DIS', 'Keeps heads cool: fewer fouls and cards. Rallies the team when it is behind.'],
+  ['penalty', 'Penalties', 'SHO', 'Takes the penalties.'],
+  ['freeKick', 'Free kicks', 'SHO', 'Shoots from free kicks.'],
+  ['corner', 'Corners', 'TEC', 'Takes the corners. A good one means more headers.']
 ];
+export function jobTakers(game, lu = userLineup(game)) {
+  const sp = game.setPieces || {};
+  const byId = Object.fromEntries(game.players.map(p => [p.id, p]));
+  const xi = lu.xi.map(x => ({ p: byId[x.id], role: x.role })).filter(x => x.p);
+  const inXI = new Set(xi.map(x => x.p.id));
+  return JOBS.map(([k, label, stat, note]) => {
+    const chosen = byId[sp[k]] || null;
+    let doer = chosen && inXI.has(chosen.id) ? chosen : null;
+    if (!doer) {
+      doer = k === 'captain'
+        ? [...xi].sort((a, b) => b.p.stats.DIS + b.p.level - a.p.stats.DIS - a.p.level)[0]?.p
+        : [...xi.filter(x => x.role !== 'GK')].sort((a, b) => b.p.stats[stat] - a.p.stats[stat])[0]?.p;
+    }
+    return { k, label, stat, note, chosen, doer, out: chosen && !inXI.has(chosen.id) };
+  });
+}
+
 export function setPiecesPanel() {
   const { game, esc } = ctx;
-  const sp = game.setPieces || {};
-  const avail = game.players.filter(p => !p.dead).sort((a, b) => a.name.localeCompare(b.name));
-  const lu = userLineup(game);
-  const inXI = new Set(lu.xi.map(x => x.id));
-  const best = k => [...avail].filter(p => inXI.has(p.id) && p.pos !== 'GK').sort((a, b) => b.stats[k] - a.stats[k])[0];
-  const hint = { penalty: best('SHO'), freeKick: best('TEC'), corner: best('TEC') };
-  return `<section class="panel form set-pieces">
+  return `<section class="panel set-pieces-sum">
     <h2>Captain and set pieces</h2>
-    ${SET_PIECES.map(([k, label, note]) => {
-      const cur = avail.find(p => p.id === sp[k]);
-      const warn = cur && !inXI.has(cur.id) ? `<span class="small injured">${esc(cur.name)} is not in the starting eleven${cur.injury ? ' (injured)' : cur.suspended ? ' (suspended)' : ''}. Someone else takes over.</span>` : '';
-      return `<label>${label}
-        <select data-sp="${k}"><option value="">Automatic</option>${avail.map(p => `<option value="${p.id}" ${p.id === sp[k] ? 'selected' : ''}>${esc(p.name)} (${p.pos}, ${k === 'captain' ? `DIS ${p.stats.DIS}` : k === 'penalty' ? `SHO ${p.stats.SHO}` : `TEC ${p.stats.TEC}`})</option>`).join('')}</select>
-        ${warn}${note ? `<span class="small muted">${note}</span>` : ''}${!cur && hint[k] ? `<span class="small muted">Best right now: ${esc(hint[k].name)}</span>` : ''}</label>`;
-    }).join('')}
-    <p class="small muted">Automatic: the most disciplined player wears the armband, and someone suitable steps up for set pieces. A chosen player who is not on the pitch is replaced the same way.</p>
+    ${jobTakers(game).map(j => `<div class="sp-line">
+      <span class="sp-job">${j.label}</span>
+      ${j.doer ? faceHTML(j.doer, 32) : ''}
+      <span class="pinfo"><span class="pname">${j.doer ? esc(j.doer.name) : 'Nobody'}</span>
+        <span class="small ${j.out ? 'injured' : 'muted'}">${j.out ? `${esc(j.chosen.name)} is not playing, so he takes over` : j.chosen ? 'Your choice' : 'Automatic'} · ${j.stat} ${j.doer?.stats[j.stat] ?? ''}</span></span>
+    </div>`).join('')}
+    <div class="row-buttons"><button class="btn" data-act="go-roles">Change</button></div>
   </section>`;
 }
 

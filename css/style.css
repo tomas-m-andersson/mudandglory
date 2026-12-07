@@ -1160,3 +1160,10 @@ body.dragging, body.dragging * { cursor: grabbing !important; }
 @media (min-width: 1000px) { .choice-grid.four { grid-template-columns: repeat(4, 1fr); } }
 .brief-face.mood-happy, .brief-face.mood-proud { border-color: #6f9a3e; }
 .brief-face.mood-worried, .brief-face.mood-scared, .brief-face.mood-crying, .brief-face.mood-angry { border-color: var(--blood-hi); }
+
+/* Match day: who does each job (same rule as the squad page and the match) */
+.set-pieces-sum .sp-line { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid rgba(0,0,0,.12); }
+.set-pieces-sum .sp-line:last-of-type { border-bottom: 0; }
+.set-pieces-sum .sp-job { flex: 0 0 96px; font-weight: bold; }
+.set-pieces-sum .pinfo { display: flex; flex-direction: column; min-width: 0; }
+.set-pieces-sum .pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
