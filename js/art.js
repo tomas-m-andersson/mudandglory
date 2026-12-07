@@ -361,8 +361,11 @@ export class Stage {
         break;
       }
       case 'run':
-        this.actor(sc.a, 'run', ease(60, 190, t / 1.4));
-        this.ball(ease(80, 212, t / 1.4), GROUND - 4, spin);
+        // Runs with the ball, then stops with it at his feet instead of running on the spot.
+        const runT = 2.2, arrived = t >= runT;
+        const rx = ease(40, 200, t / runT);
+        this.actor(sc.a, arrived ? 'idle' : 'run', rx);
+        this.ball(rx + 22, GROUND - 4, arrived ? 0 : spin);
         this.actor(sc.d, 'idle', 270, { flip: true });
         break;
       case 'tackle': {
@@ -399,7 +402,7 @@ export class Stage {
         this.actor(sc.d, 'fall', 215, { flip: true });
         break;
       case 'sub':
-        this.actor(sc.a, 'run', ease(-20, 150, t / 1.2));
+        this.actor(sc.a, t < 1.2 ? 'run' : 'idle', ease(-20, 150, t / 1.2));
         break;
       case 'abandoned':
         this.referee(t < 1 ? 'scared' : 'run', t < 1 ? 172 : ease(172, 400, (t - 1) / 1.5), t >= 1 ? false : false);
