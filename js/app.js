@@ -2,15 +2,16 @@ import { STATS, STAT_NAMES, POSITIONS, POS_NAMES, rng, overall, makeSquad, villa
 import { loadSettings, saveSettings, loadGame, saveGame, deleteGame, deleteSave, loadSave, setActiveSave, listSaves, newSlotId, storageUsedKB, fmtDateTime, isValidSave } from './state.js';
 import { ghLoad, ghSave, ghList } from './github.js';
 import { pruneBonds } from './chem.js';
+import { ASSISTANT, briefing, needsBriefing } from './assistant.js';
 import { pickLineup, userLineup, placeInXI, FORMATIONS } from './match.js';
 import { initArt, preload, PLAYER_SHEETS, faceHTML, crestHTML, spriteHTML, hydrate, iconHTML, trophyHTML, chairmanHTML, emblemHTML, pitchFor } from './art.js';
-import { FOCUS, INTENSITY, DEFAULT_TRAINING, needFor, capFor } from './training.js';
+import { FOCUS, INTENSITY, DEFAULT_TRAINING, needFor, capFor, sessionsOf, SESSION_DAYS } from './training.js';
 import { ARENAS, SQUAD_MAX, SQUAD_MIN, TICKET, ALE, sponsorFor, prizeFor, TAVERN_COST, DEBT_LIMIT, money, wageBill, upkeep, demand, startBuilding, checkConstruction, constructionDate, releaseCost, extendOffer, seasonContracts, recruitPool, tryoutPool, bookTryouts, TRYOUT_COST, marketPool, marketPlayer, buyPlayer, acceptOffer, transferValue, signPlayer } from './club.js';
 import { ensurePyramid, leagueTable, zone, LEAGUES, topUpSquad, createLeague, startNewSeason, userFixture, table, rounds, ordinal, hasPlayed, awayKit, club as getClub, fixtureDate, seasonStart, seasonEnd, addDays, weekday, dayLabel, MONTHS, WEEKDAYS } from './league.js';
 import { setPiecesPanel, openCoach, closeCoach, coachPick, coachSub, coachShort, coachRole, coachFormation, coachTempo } from './matchday.js';
-import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
+import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, sessionText, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.13.1';
+const VERSION = '0.14.0';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -60,6 +61,10 @@ function migrate(g) {
     g.econ = 1;
   }
   g.training = { ...DEFAULT_TRAINING, ...(g.training || {}), individual: { ...(g.training?.individual || {}) } };
+  // Saves from before the two training days: both days get the old weekly plan.
+  g.training.sessions = (g.training.sessions && g.training.sessions !== DEFAULT_TRAINING.sessions)
+    ? g.training.sessions.map(x => ({ ...x }))
+    : [0, 1].map(() => ({ focus: g.training.focus, intensity: g.training.intensity }));
   if (g.league && !g.date) {
     g.date = g.seasonOver ? addDays(seasonEnd(g.season, g.league.clubs.length * 2), 1) : g.league.round === 0 ? seasonStart(g.season) : addDays(fixtureDate(g.season, g.league.round - 1), 2);
   }
@@ -245,7 +250,7 @@ async function createGame() {
     nextId: players.length + 1,
     players,
     tactics: { ...DEFAULT_TACTICS },
-    training: { ...DEFAULT_TRAINING, individual: {} },
+    training: { ...DEFAULT_TRAINING, individual: {}, sessions: DEFAULT_TRAINING.sessions.map(x => ({ ...x })) },
     matchCount: 0,
     econ: 1,
     ledger: [],
@@ -290,7 +295,7 @@ function nextMatchCard() {
   return `<h2>Next match</h2>
     <div class="next-match">${crestHTML(opp.name, 64)}<div><strong>${userSide === 'home' ? 'Home' : 'Away'} vs ${esc(opp.name)}</strong>
       <div class="muted small">${esc(game.league.name)}, round ${game.league.round + 1} of ${rounds(game)}.${hasPlayed(game) ? ` They are ${ordinal(table(game).findIndex(r => r.id === opp.id) + 1)}.` : ''}</div></div></div>
-    <p class="small muted">Training this week: <strong>${esc(game.training.focus)}, ${esc(game.training.intensity)}</strong>${game.trainedFor === trainingKey(game) ? ' (done)' : ''} · <a href="#/training">Change</a></p>
+    <p class="small muted">Training this week: <strong>${esc(sessionText(sessionsOf(game.training)))}</strong>${game.trainedFor === trainingKey(game) ? ' (done)' : ''} · <a href="#/training">Change</a> · <a href="#" data-act="brief-open">Weekly briefing</a></p>
     <div class="row-buttons">${reportBtn}
       ${game.pendingMatch
         ? '<button class="btn primary" data-go="match">Resume match</button>'
@@ -384,10 +389,11 @@ function calendarItems() {
   if (!game.seasonOver) {
     const md = fixtureDate(season, l.round);
     const done = game.trainedFor === trainingKey(game);
-    const t = done ? game.lastTraining : game.training;
-    for (const d of [addDays(md, -4), addDays(md, -2)]) {
-      if (d >= game.date || done) add(d, { kind: 'event', cls: 'training', text: `Training: ${t.focus}, ${t.intensity}${done ? ' (done)' : ''}` });
-    }
+    const sess = done && game.lastTraining?.sessions ? game.lastTraining.sessions : sessionsOf(game.training);
+    [addDays(md, -4), addDays(md, -2)].forEach((d, i) => {
+      const x = sess[i];
+      if (d >= game.date || done) add(d, { kind: 'event', cls: 'training', text: `Training: ${x.intensity === 'Rest' ? 'Rest day' : `${x.focus}, ${x.intensity}`}${done ? ' (done)' : ''}` });
+    });
   }
   if (game.construction) add(constructionDate(game), { kind: 'event', cls: 'season', text: `${ARENAS[game.construction.level - 1].name} is finished` });
   const expiring = game.players.filter(p => p.contract.seasons === 1);
@@ -866,8 +872,10 @@ function progressRow(p, k) {
     <span class="stat-val small muted">${Math.floor(have)}/${need}</span></div>`;
 }
 
+let trainSession = 0;
 function screenTraining() {
-  const t = game.training;
+  const plan = game.training;
+  const t = sessionsOf(plan)[trainSession];
   const done = !game.seasonOver && game.trainedFor === trainingKey(game);
   const md = game.seasonOver ? null : fixtureDate(game.season, game.league.round);
   const status = game.seasonOver
@@ -879,21 +887,23 @@ function screenTraining() {
   return layout(`
     <div class="banner" style="background-image:url(assets/places/training.png)"><span>Training</span></div>
     <p class="muted">${status}</p>
+    <div class="tab-row"><div class="seg tabs small-seg">${SESSION_DAYS.map((d, i) => `<button class="${trainSession === i ? 'on' : ''}" data-act="train-session" data-i="${i}">${d}: ${esc(sessionsOf(plan)[i].intensity === 'Rest' ? 'Rest' : sessionsOf(plan)[i].focus)}</button>`).join('')}</div>
+      <button class="btn" data-act="brief-open">Weekly briefing with ${ASSISTANT.name.split(' ')[0]}</button></div>
     <div class="training-grid">
       <div>
         <section class="panel">
-          <h2>Team focus</h2>
+          <h2>${SESSION_DAYS[trainSession]}: team focus</h2>
           <div class="choice-grid">${Object.entries(FOCUS).map(([k, f]) => `
             <button class="choice ${t.focus === k ? 'on' : ''}" data-act="train-focus" data-v="${k}">
               <strong>${k}</strong><span class="small muted">${esc(f.desc)}</span><span class="small stats-tag">${f.stats.join(' + ')}</span>
             </button>`).join('')}</div>
         </section>
         <section class="panel">
-          <h2>Intensity</h2>
-          <div class="choice-grid three">${Object.entries(INTENSITY).map(([k, f]) => `
+          <h2>${SESSION_DAYS[trainSession]}: intensity</h2>
+          <div class="choice-grid four">${Object.entries(INTENSITY).map(([k, f]) => `
             <button class="choice ${t.intensity === k ? 'on' : ''}" data-act="train-intensity" data-v="${k}">
               <strong>${k}</strong><span class="small muted">${esc(f.desc)}</span>
-              <span class="small stats-tag">Condition ${f.condition > 0 ? '+' : ''}${f.condition} · Injury risk ${Math.round(f.injury * 1000) / 10}%</span>
+              <span class="small stats-tag">Condition ${f.condition > 0 ? '+' : ''}${Math.round(f.condition / 2)} · Injury risk ${Math.round(f.injury * 500) / 10}%</span>
             </button>`).join('')}</div>
           <p class="small muted">Young players learn faster than old ones, and happy players learn faster than grumpy ones. Injured players do not train.</p>
         </section>
@@ -901,9 +911,9 @@ function screenTraining() {
       </div>
       <section class="panel form">
         <h2>Individual focus</h2>
-        <p class="small muted">Each player can also work on one stat of his own, on top of the team focus.</p>
+        <p class="small muted">Each player can also work on one stat of his own, on top of the team focus, on both training days.</p>
         ${players.map(p => {
-          const own = t.individual[p.id];
+          const own = plan.individual[p.id];
           return `<div class="ind-row">
             <span class="role">${p.pos}</span>
             <span class="pinfo"><a class="pname" href="#/player/${p.id}">${esc(p.name)}</a><span class="muted small">${raceName(p.race)} · Age ${p.age} · Morale ${p.morale ?? 60}%${p.injury ? ' · <span class="injured">Injured</span>' : ''}</span>
@@ -1285,8 +1295,18 @@ const actions = {
     persist(); render();
   },
   'game-over-new'() { resetLive(); deleteGame(game); game = null; go('new'); },
-  'train-focus'(btn) { game.training.focus = btn.dataset.v; persist(); render(); },
-  'train-intensity'(btn) { game.training.intensity = btn.dataset.v; persist(); render(); },
+  'train-focus'(btn) { sessionsOf(game.training)[trainSession].focus = btn.dataset.v; persist(); render(); },
+  'train-intensity'(btn) { sessionsOf(game.training)[trainSession].intensity = btn.dataset.v; persist(); render(); },
+  'train-session'(btn) { trainSession = Number(btn.dataset.i); render(); },
+  'brief-open'(btn, e) { briefingOpen = true; drawBriefing(); },
+  'brief-close'() { closeBriefing(); },
+  'brief-use'() {
+    const b = briefing(game, data);
+    if (!b) return;
+    game.training.sessions = b.plan.map(x => ({ ...x }));
+    persist(); drawBriefing();
+    toast(`${ASSISTANT.name.split(' ')[0]}'s plan it is.`, 'good');
+  },
   'league-tab'(btn) { leagueTab = btn.dataset.tab; render(); },
   'squad-view'(btn) { squadView = btn.dataset.v; render(); },
   'contract-sort'(btn) { contractSort = btn.dataset.k; render(); },
@@ -1521,6 +1541,7 @@ document.addEventListener('click', e => {
   const seg = e.target.closest('[data-segval]');
   if (seg) { setSegment(seg.closest('[data-seg]').dataset.seg, seg.dataset.segval); return; }
   const act = e.target.closest('[data-act]');
+  if (act && act.tagName === 'A' && act.getAttribute('href') === '#') e.preventDefault();
   if (act && actions[act.dataset.act]) actions[act.dataset.act](act);
 });
 
@@ -1531,6 +1552,11 @@ document.addEventListener('change', e => {
     else delete game.training.individual[t.dataset.ind];
     persist();
     render();
+  } else if (t.dataset.sess) {
+    const x = sessionsOf(game.training)[Number(t.dataset.sess)];
+    x[t.dataset.k] = t.value;
+    persist();
+    drawBriefing();
   } else if (t.dataset.coachRole) {
     coachRole(t.dataset.coachRole, t.value);
   } else if (t.dataset.coachFormation) {
@@ -1582,6 +1608,85 @@ function render() {
   hydrate($app);
   $app.className = path === '' ? 'is-title' : path === 'match' ? 'is-match' : $app.innerHTML.includes('class="bottomnav"') ? 'shell' : '';
   window.scrollTo(0, 0);
+  // Every Monday the assistant coach comes to the hub with the week's briefing.
+  if (path === 'hub' && needsBriefing(game)) briefingOpen = true;
+  if (briefingOpen && game && $app.className === 'shell') drawBriefing(); else briefingOpen = false;
+}
+
+// ---------- the assistant's weekly briefing ----------
+
+let briefingOpen = false;
+
+function closeBriefing() {
+  briefingOpen = false;
+  if (game) { game.briefedFor = trainingKey(game); persist(); }
+  document.getElementById('briefing')?.remove();
+  if (location.hash.startsWith('#/hub') || location.hash.startsWith('#/training') || location.hash.startsWith('#/calendar')) render();
+}
+
+function drawBriefing() {
+  const b = briefing(game, data);
+  if (!b) { briefingOpen = false; return; }
+  let box = document.getElementById('briefing');
+  const keep = box?.scrollTop || 0;
+  if (!box) { box = document.createElement('div'); box.id = 'briefing'; box.className = 'coach-wrap briefing-wrap'; $app.appendChild(box); }
+  const sess = sessionsOf(game.training);
+  const formChips = f => (f.length ? f.map(x => `<span class="form-chip f-${x}">${x}</span>`).join('') : '<span class="muted small">No matches yet</span>');
+  const bar = (label, a, t) => {
+    const max = Math.max(a, t, 1);
+    return `<div class="cmp-row"><span class="cmp-v ${a > t ? 'good' : ''}">${a}</span><span class="cmp-bars"><span class="cmp-us" style="width:${(a / max) * 100}%"></span></span>
+      <span class="cmp-label">${label}</span><span class="cmp-bars"><span class="cmp-them" style="width:${(t / max) * 100}%"></span></span><span class="cmp-v ${t > a ? 'injured' : ''}">${t}</span></div>`;
+  };
+  const sessRow = (x, i) => `<div class="sess-row">
+      <strong>${SESSION_DAYS[i]}</strong>
+      <select data-sess="${i}" data-k="focus" ${x.intensity === 'Rest' ? 'disabled' : ''}>${Object.keys(FOCUS).map(f => `<option ${f === x.focus ? 'selected' : ''}>${f}</option>`).join('')}</select>
+      <select data-sess="${i}" data-k="intensity">${Object.keys(INTENSITY).map(f => `<option ${f === x.intensity ? 'selected' : ''}>${f}</option>`).join('')}</select>
+      ${b.plan[i].focus !== x.focus || b.plan[i].intensity !== x.intensity ? `<span class="small muted">${ASSISTANT.name.split(' ')[0]} says: ${b.plan[i].intensity === 'Rest' ? 'Rest' : `${b.plan[i].focus}, ${b.plan[i].intensity}`}</span>` : `<span class="small good">As ${ASSISTANT.name.split(' ')[0]} suggests</span>`}
+    </div>`;
+  const same = b.plan.every((x, i) => x.focus === sess[i].focus && x.intensity === sess[i].intensity);
+  box.innerHTML = `<div class="panel coach briefing">
+    <div class="brief-head">
+      <div class="brief-face mood-${b.mood}">${faceHTML(ASSISTANT, 96)}</div>
+      <div><h2>Weekly briefing</h2><p class="small muted">${esc(ASSISTANT.name)}, ${ASSISTANT.title.toLowerCase()} · ${dayLabel(game.date)}</p>
+        <div class="speech">${b.lines.map(l => `<p>${esc(l)}</p>`).join('')}</div></div>
+    </div>
+    <div class="brief-grid">
+      <section class="brief-box">
+        <h3>Next match · ${dayLabel(fixtureDate(game.season, game.league.round))}</h3>
+        <div class="brief-opp">${crestHTML(b.opp.name, 56)}<div><strong>${b.userSide === 'home' ? 'Home' : 'Away'} vs ${esc(b.opp.name)}</strong>
+          <span class="small muted">${b.theirPos ? `${ordinal(b.theirPos)} in the table (you are ${ordinal(b.ourPos)})` : 'First match of the season'} · ${esc(b.opp.arena?.name || '')}</span>
+          <span class="small muted">Plays ${esc(b.opp.tactics.formation)}, ${esc(b.opp.tactics.mentality.toLowerCase())}, ${esc(b.opp.tactics.aggression.toLowerCase())}</span></div></div>
+        <div class="form-line"><span class="small muted">Their form</span>${formChips(b.form)}</div>
+        <div class="form-line"><span class="small muted">Your form</span>${formChips(b.ourForm)}</div>
+        <div class="cmp"><div class="cmp-head small muted"><span>You</span><span>Them</span></div>
+          ${bar('Rating', b.us.rating, b.them.rating)}${bar('Attack', b.us.attack, b.them.attack)}${bar('Defence', b.us.defence, b.them.defence)}${bar('Keeper', b.us.keeper, b.them.keeper)}${bar('Pace', b.us.pace, b.them.pace)}${bar('Brutality', b.us.brutality, b.them.brutality)}</div>
+      </section>
+      <section class="brief-box">
+        <h3>Your squad</h3>
+        <dl class="facts">
+          <dt>Average condition</dt><dd class="${b.us.condition < 80 ? 'injured' : ''}">${b.us.condition}%</dd>
+          <dt>Injured</dt><dd class="${b.injured.length ? 'injured' : ''}">${b.injured.length}</dd>
+          <dt>Suspended</dt><dd class="${b.suspended.length ? 'injured' : ''}">${b.suspended.length}</dd>
+          <dt>Tired (under 75%)</dt><dd>${b.tired.length}</dd>
+          <dt>Unhappy</dt><dd>${b.unhappy.length}</dd>
+        </dl>
+        ${b.injured.length ? `<p class="small"><span class="injured">Injured:</span> ${b.injured.map(p => `${esc(p.name)} (${esc(p.injury.name.toLowerCase())}, ${p.injury.weeks} ${p.injury.weeks === 1 ? 'week' : 'weeks'})`).join(', ')}</p>` : ''}
+        ${b.suspended.length ? `<p class="small"><span class="injured">Suspended:</span> ${b.suspended.map(p => `${esc(p.name)} (${p.suspended} ${p.suspended === 1 ? 'match' : 'matches'})`).join(', ')}</p>` : ''}
+        ${b.tired.length ? `<p class="small"><span class="muted">Tired:</span> ${b.tired.map(p => `${esc(p.name)} ${p.condition}%`).join(', ')}</p>` : ''}
+      </section>
+    </div>
+    <section class="brief-box">
+      <h3>This week's training</h3>
+      ${sess.map(sessRow).join('')}
+      <p class="small muted">Each day is half a week of training. Rest: no progress, but legs and moods recover. Individual focus is set on the Training page.</p>
+      <div class="row-buttons">
+        ${same ? '' : `<button class="btn" data-act="brief-use">Do as ${ASSISTANT.name.split(' ')[0]} says</button>`}
+        <button class="btn primary" data-act="brief-close">Done</button>
+      </div>
+    </section>
+  </div>`;
+  hydrate(box);
+  box.scrollTop = keep;
 }
 
 window.addEventListener('hashchange', render);

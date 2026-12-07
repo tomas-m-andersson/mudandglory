@@ -14,11 +14,20 @@ export const FOCUS = {
   Arcana: { stats: ['ARC'], desc: 'Strange rituals behind the barn. Arcana.' }
 };
 export const INTENSITY = {
+  Rest: { points: 0, xp: 0, condition: 16, morale: 3, injury: 0, desc: 'No training. Legs and heads recover.', rest: true },
   Light: { points: 2, xp: 3, condition: 10, morale: 2, injury: 0, desc: 'Players recover. Little progress.' },
   Normal: { points: 5, xp: 5, condition: 0, morale: 0, injury: 0.005, desc: 'A normal week.' },
   Hard: { points: 8, xp: 8, condition: -12, morale: -3, injury: 0.02, desc: 'Fast progress, tired legs, grumpy players and injuries.' }
 };
-export const DEFAULT_TRAINING = { focus: 'Fitness', intensity: 'Normal', individual: {} };
+export const DEFAULT_TRAINING = { focus: 'Fitness', intensity: 'Normal', individual: {}, sessions: [{ focus: 'Fitness', intensity: 'Normal' }, { focus: 'Tactics', intensity: 'Light' }] };
+// The two training days of the week, before Saturday's match.
+export const SESSION_DAYS = ['Tuesday', 'Thursday'];
+// The week's two sessions. Old saves had one focus for the whole week.
+export function sessionsOf(plan) {
+  if (Array.isArray(plan.sessions) && plan.sessions.length === 2) return plan.sessions;
+  plan.sessions = [{ focus: plan.focus || 'Fitness', intensity: plan.intensity || 'Normal' }, { focus: plan.focus || 'Fitness', intensity: plan.intensity || 'Normal' }];
+  return plan.sessions;
+}
 const INDIVIDUAL_BONUS = 4;
 
 const TRAINING_INJURIES = {
@@ -39,10 +48,12 @@ export function ageFactor(p, race) {
   return f < 0.33 ? 1.3 : f > 0.75 ? 0.6 : 1;
 }
 
-// Train one club for one week. Returns a report. Used for the user and for computer clubs.
-export function trainClub(club, data, plan, seed) {
+// Train one club. scale: 1 for a whole week, 0.5 for one of the week's two sessions. Returns a report.
+// Used for the user and for computer clubs.
+export function trainClub(club, data, plan, seed, scale = 1) {
   const r = rng(seed >>> 0);
-  const focus = FOCUS[plan.focus], level = INTENSITY[plan.intensity];
+  const focus = FOCUS[plan.focus], base = INTENSITY[plan.intensity] || INTENSITY.Normal;
+  const level = { ...base, points: base.points * scale, xp: Math.round(base.xp * scale), condition: Math.round(base.condition * scale), morale: Math.round(base.morale * scale), injury: base.injury * scale };
   const report = { focus: plan.focus, intensity: plan.intensity, gains: [], injuries: [] };
   for (const p of club.players) {
     if (p.injury || p.dead) continue;
@@ -62,11 +73,12 @@ export function trainClub(club, data, plan, seed) {
         report.gains.push({ id: p.id, name: p.name, stat, value: p.stats[stat] });
       }
     };
+    if (base.rest) continue;
     // Goalkeeping only really helps the keepers.
     const stats = focus.gkOnly && p.pos !== 'GK' ? ['SHO'] : focus.stats;
     for (const s of stats) add(s, level.points / stats.length * (focus.gkOnly && p.pos !== 'GK' ? 0.5 : 1));
     const own = plan.individual?.[p.id];
-    if (own) add(own, INDIVIDUAL_BONUS);
+    if (own) add(own, INDIVIDUAL_BONUS * scale);
 
     let risk = level.injury * (focus.risky ? 2 : 1);
     if (r() < risk) {

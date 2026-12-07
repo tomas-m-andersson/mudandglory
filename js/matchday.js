@@ -5,7 +5,7 @@ import { Stage, pitchFor, faceHTML, crestHTML, iconHTML, hydrate } from './art.j
 
 // Small pixel icons for match events. n = how many (goals).
 const evIcon = (key, n = 1) => Array.from({ length: Math.max(1, n) }, () => iconHTML('match', key, 20, key)).join('');
-import { trainClub, trainAiClub, DEFAULT_TRAINING } from './training.js';
+import { trainClub, trainAiClub, DEFAULT_TRAINING, sessionsOf, SESSION_DAYS } from './training.js';
 import { attendance, weeklyFinances, checkConstruction, seasonPrize, weeklyOffers } from './club.js';
 import { lineupChem, chemistry, chemLabel, addBonds } from './chem.js';
 import { createMatch, pickLineup, userLineup, summary, matchStats, STAT_ROWS, FORMATIONS, MENTALITIES, AGGRESSIONS, TEMPOS } from './match.js';
@@ -41,14 +41,28 @@ export function runWeeklyTraining() {
   const { game, data } = ctx;
   if (game.seasonOver || game.trainedFor === trainingKey(game)) return null;
   const plan = game.training || DEFAULT_TRAINING;
-  const rep = trainClub({ players: game.players }, data, plan, (game.seed + game.season * 7001 + game.league.round * 37) >>> 0);
+  const sessions = sessionsOf(plan);
+  // Two sessions, each half a week of training.
+  const rep = { sessions: sessions.map(x => ({ ...x })), gains: [], injuries: [] };
+  sessions.forEach((x, i) => {
+    const one = trainClub({ players: game.players }, data, { ...x, individual: plan.individual }, (game.seed + game.season * 7001 + game.league.round * 37 + i * 101) >>> 0, 0.5);
+    rep.gains.push(...one.gains);
+    rep.injuries.push(...one.injuries);
+  });
+  rep.focus = sessions.map(x => x.focus).join(' / ');
+  rep.intensity = sessions.map(x => x.intensity).join(' / ');
   game.trainedFor = trainingKey(game);
   game.lastTraining = { ...rep, date: game.date, round: game.league.round };
   const gains = rep.gains.map(g => `${g.name} +1 ${g.stat}`);
-  game.news.push({ week: game.week, text: `Training (${rep.focus}, ${rep.intensity}): ${gains.length ? gains.join(', ') + '.' : 'no stat went up yet, but the squad made progress.'}` });
+  game.news.push({ week: game.week, text: `Training (${sessionText(sessions)}): ${gains.length ? gains.join(', ') + '.' : 'no stat went up yet, but the squad made progress.'}` });
   for (const i of rep.injuries) game.news.push({ week: game.week, text: `${i.name} got hurt in training: ${i.injury.toLowerCase()}, out for ${i.weeks} ${i.weeks === 1 ? 'week' : 'weeks'}.` });
   ctx.persist();
   return rep;
+}
+
+// "Tuesday: Fitness, Normal · Thursday: Rest"
+export function sessionText(sessions) {
+  return sessions.map((x, i) => `${SESSION_DAYS[i].slice(0, 3)}: ${x.intensity === 'Rest' ? 'Rest' : `${x.focus}, ${x.intensity}`}`).join(' · ');
 }
 
 export function trainingSummary(rep) {
@@ -56,7 +70,7 @@ export function trainingSummary(rep) {
   if (!rep) return '';
   return `<section class="panel training-done">
     <h2>This week's training</h2>
-    <p class="muted small">${esc(rep.focus)}, ${esc(rep.intensity)}</p>
+    <p class="muted small">${esc(rep.sessions ? sessionText(rep.sessions) : `${rep.focus}, ${rep.intensity}`)}</p>
     ${rep.gains.length ? `<ul class="gains">${rep.gains.map(g => `<li><span class="kbadge goal">+1</span>${esc(g.name)} <span class="muted">${g.stat} ${g.value}</span></li>`).join('')}</ul>` : '<p class="muted">No stat went up this time, but everyone who trained moved closer to the next +1. You can see the progress on each player card.</p>'}
     ${rep.injuries.map(i => `<p class="injured small">${esc(i.name)}: ${esc(i.injury.toLowerCase())}, ${i.weeks} ${i.weeks === 1 ? 'week' : 'weeks'}</p>`).join('')}
   </section>`;
