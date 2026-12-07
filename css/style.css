@@ -1167,3 +1167,8 @@ body.dragging, body.dragging * { cursor: grabbing !important; }
 .set-pieces-sum .sp-job { flex: 0 0 96px; font-weight: bold; }
 .set-pieces-sum .pinfo { display: flex; flex-direction: column; min-width: 0; }
 .set-pieces-sum .pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Match day: the big Kick off button, centred under the scoreboard */
+.kickoff-hero { display: flex; justify-content: center; margin: 6px 0 calc(var(--gap) + 4px); }
+.btn.kickoff-big { min-width: min(320px, 100%); min-height: 64px; font-size: 22px; letter-spacing: .06em; text-transform: uppercase; }
+@media (min-width: 1000px) { .kickoff-low { display: none; } }

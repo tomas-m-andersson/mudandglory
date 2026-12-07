@@ -95,6 +95,7 @@ export function screenPrematch() {
     <h1>Match Day</h1>
     ${versus(info)}
     <p class="muted small center">${dayLabel(fixtureDate(game.season, game.league.round))} · ${esc(game.league.name)}, round ${game.league.round + 1} of ${rounds(game)}. ${userSide === 'home' ? 'Home' : 'Away'} at the ${esc(home.arena.name)}.</p>
+    <div class="kickoff-hero"><button class="btn primary kickoff-big" data-act="kickoff">Kick off</button></div>
     ${trainingSummary(thisWeek)}
     <div class="prematch-grid">
     <section class="panel form">
@@ -120,7 +121,7 @@ export function screenPrematch() {
     </div>
     <div class="row-buttons sticky-cta">
       <button class="btn" data-go="hub">Back</button>
-      <button class="btn primary" data-act="kickoff">Kick off</button>
+      <button class="btn primary kickoff-low" data-act="kickoff">Kick off</button>
     </div>`, 'hub');
 }
 
