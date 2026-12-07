@@ -10,7 +10,7 @@ import { ensurePyramid, leagueTable, zone, LEAGUES, topUpSquad, createLeague, st
 import { setPiecesPanel, openCoach, closeCoach, coachPick, coachSub, coachShort, coachRole, coachFormation, coachTempo } from './matchday.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.12.4';
+const VERSION = '0.12.5';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -700,7 +700,9 @@ function pitchHtml(lu) {
   const cap = game.setPieces?.captain;
   const short = n => { const w = n.split(' '); return w.length > 1 && w[1] !== 'the' ? w[0] : n.length > 12 ? w[0] : n; };
   const tokens = Object.entries(rows).flatMap(([role, list]) => list.map((p, i) => {
-    const x = list.length === 1 ? 50 : 12 + (76 * i) / (list.length - 1);
+    // Fewer players in a line stand closer together: 2 across the middle, 3 a bit wider, 4-5 across the pitch.
+    const span = { 1: 0, 2: 36, 3: 56, 4: 76, 5: 80 }[list.length] ?? 80;
+    const x = list.length === 1 ? 50 : 50 - span / 2 + (span * i) / (list.length - 1);
     return `<button class="ptoken ${pickedForXI === p.id ? 'picked' : ''}" style="left:${x}%;top:${ROW_Y[role]}%" data-go="player/${p.id}" data-drag="${p.id}" data-slot="${slotOf[p.id]}" title="${esc(p.name)} (${role})">
       ${faceHTML(p, 40)}<span class="ptoken-ovr ${ovrClass(overall(p))}">${overall(p)}</span>
       <span class="ptoken-name">${p.id === cap ? '<span class="capt">C</span> ' : ''}${esc(short(p.name))}</span></button>`;
