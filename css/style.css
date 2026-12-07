@@ -1039,3 +1039,11 @@ th.sorted::after { content: ''; display: inline-block; width: 16px; height: 16px
   .squad-right { grid-area: right; }
   .squad-sp-cell { grid-area: sp; }
 }
+
+/* Squad list: each position is one block across the full width, players flow in columns inside it. */
+.squad-groups { display: flex !important; flex-direction: column; gap: var(--gap); }
+.squad-group .group-title { margin: 0 0 10px; }
+.squad-group .plist { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.squad-group .plist > .prow { margin: 0; }
+@media (min-width: 1300px) { .squad-group .plist { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 1900px) { .squad-group .plist { grid-template-columns: repeat(3, 1fr); } }
