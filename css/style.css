@@ -823,8 +823,9 @@ select option { color: var(--ink); background: var(--panel); }
 }
 
 /* Table headers: stitched leather */
-table thead tr { background: url(../assets/ui/k_thead.png) center / 100% 100%; image-rendering: pixelated; }
-table thead th { padding-top: 6px; padding-bottom: 8px; }
+/* Table headers: plain text on a single line, the same width as the rows below. */
+table thead tr { background: none; }
+table thead th { padding-top: 4px; padding-bottom: 8px; background: none; border-bottom: 2px solid var(--edge); color: var(--muted); font-weight: 800; }
 th.sorted::after { content: ''; display: inline-block; width: 16px; height: 16px; margin-left: 1px; vertical-align: middle;
   background: url(../assets/ui/controls.png) 0 -16px / 128px 64px no-repeat; }
 
@@ -975,3 +976,7 @@ th.sorted::after { content: ''; display: inline-block; width: 16px; height: 16px
 .banner.small-banner { margin: 0 0 12px; }
 .menu .btn { display: flex; flex-direction: column; justify-content: center; min-height: 56px; }
 .btn-sub { display: block; font-size: 12px; opacity: 0.75; }
+/* All tab rows look the same: buttons sized to their text, at least 140px. */
+.seg.tabs, .seg.tabs.small-seg { display: flex; flex-wrap: wrap; max-width: none; width: auto; }
+.seg.tabs button { flex: 0 0 auto; min-width: 140px; }
+@media (max-width: 699px) { .seg.tabs button { flex: 1 1 0; min-width: 0; } }
