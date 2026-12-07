@@ -11,7 +11,7 @@ import { ensurePyramid, leagueTable, zone, LEAGUES, topUpSquad, createLeague, st
 import { setPiecesPanel, jobTakers, openCoach, closeCoach, coachPick, coachSub, coachShort, coachRole, coachFormation, coachTempo, coachDrop, coachMove } from './matchday.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, sessionText, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.14.9';
+const VERSION = '0.14.10';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -340,12 +340,16 @@ function screenLeague() {
         return `<div class="res-row ${mine ? 'me' : ''}"><span class="rh">${name(f.h)}</span><span class="rs">${res ? `${res.hs} - ${res.as}` : 'vs'}</span><span class="ra">${name(f.a)}</span></div>`;
       }).join('')}
     </div>`).join('');
+  // On a wide screen the table and the fixtures stand side by side, so they share one tab.
+  const wide = matchMedia('(min-width: 1000px)').matches;
+  if (wide && leagueTab === 'fixtures') leagueTab = 'table';
   return layout(`
     <h1>${esc(l.name)}</h1>
     <p class="muted small">Season ${game.season} · ${game.seasonOver ? 'Finished' : `Round ${l.round + 1} of ${rounds(game)}`}</p>
     <div class="seg tabs league-tabs">
+      ${wide ? `<button class="${leagueTab === 'table' ? 'on' : ''}" data-act="league-tab" data-tab="table">Table and fixtures</button>` : `
       <button class="${leagueTab === 'table' ? 'on' : ''}" data-act="league-tab" data-tab="table">Table</button>
-      <button class="${leagueTab === 'fixtures' ? 'on' : ''}" data-act="league-tab" data-tab="fixtures">Fixtures</button>
+      <button class="${leagueTab === 'fixtures' ? 'on' : ''}" data-act="league-tab" data-tab="fixtures">Fixtures</button>`}
       <button class="${leagueTab === 'stats' ? 'on' : ''}" data-act="league-tab" data-tab="stats">Stats</button>
       <button class="${leagueTab === 'pyramid' ? 'on' : ''}" data-act="league-tab" data-tab="pyramid">All leagues</button>
     </div>
@@ -1696,3 +1700,6 @@ loadData().then(() => { game = migrate(game); if (game) persist(); render(); }).
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
+
+// The league page shows one or two tabs for the table and fixtures depending on screen width.
+matchMedia('(min-width: 1000px)').addEventListener('change', () => { if (location.hash.startsWith('#/league')) render(); });
