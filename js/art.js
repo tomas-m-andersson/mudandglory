@@ -14,7 +14,7 @@ function load(url) {
     images[url] = new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => { images[url].img = img; resolve(img); };
-      img.onerror = reject;
+      img.onerror = e => { images[url].failed = true; reject(e); };
       img.src = url;
     });
   }
@@ -23,7 +23,12 @@ function load(url) {
 const loaded = url => images[url]?.img;
 export function preload(urls) { return Promise.all(urls.map(u => load(u).catch(() => null))); }
 
-export const PLAYER_SHEETS = () => Object.keys(SP.players).map(k => `assets/players/${k}.png`);
+export const PLAYER_SHEETS = () => Object.keys(SP.players).flatMap(k => [`assets/players/${k}.png`, `assets/players/kit/${k}.png`]);
+
+// Every player sheet has a kit mask: the same picture, where only the shirt and shorts are drawn
+// and the red channel holds how light each pixel is. The kit is painted through it.
+const maskOf = url => url.startsWith('assets/players/') ? url.replace('assets/players/', 'assets/players/kit/') : null;
+const loadWithMask = url => Promise.all([load(url), maskOf(url) ? load(maskOf(url)).catch(() => null) : null]);
 
 // ---------- looks: which sprite sheet and face a player has ----------
 
@@ -99,7 +104,7 @@ export function hydrate(root = document) {
   root.querySelectorAll('canvas[data-sprite]').forEach(cv => {
     const [sheet, idx, kit] = cv.dataset.sprite.split('|');
     const url = sheet === 'referee' ? 'assets/staff/referee.png' : `assets/players/${sheet}.png`;
-    load(url).then(() => {
+    loadWithMask(url).then(() => {
       const ctx = cv.getContext('2d');
       ctx.imageSmoothingEnabled = false;
       ctx.clearRect(0, 0, 32, 32);
@@ -118,6 +123,9 @@ function kitSheet(url, kit) {
   if (recoloured[key]) return recoloured[key];
   const img = loaded(url);
   if (!img) return null;
+  const mUrl = maskOf(url);
+  const mask = mUrl && loaded(mUrl);
+  const maskPending = mUrl && !mask && !images[mUrl]?.failed;
   const cv = document.createElement('canvas');
   cv.width = img.width; cv.height = img.height;
   const ctx = cv.getContext('2d');
@@ -126,18 +134,33 @@ function kitSheet(url, kit) {
     const [kr, kg, kb] = hexRgb(kit);
     const d = ctx.getImageData(0, 0, cv.width, cv.height);
     const a = d.data;
-    for (let i = 0; i < a.length; i += 4) {
-      if (!a[i + 3]) continue;
-      const r = a[i], g = a[i + 1], b = a[i + 2];
-      const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-      if (mn >= 135 && mx - mn <= 40) {
-        const light = 0.45 + 0.75 * ((r + g + b) / 765);
+    if (mask) {
+      // Same shading on every sheet, so a club looks the same on every player.
+      const mc = document.createElement('canvas');
+      mc.width = mask.width; mc.height = mask.height;
+      const mctx = mc.getContext('2d');
+      mctx.drawImage(mask, 0, 0);
+      const m = mctx.getImageData(0, 0, mc.width, mc.height).data;
+      for (let i = 0; i < a.length; i += 4) {
+        if (!a[i + 3] || m[i + 3] < 128) continue;
+        const light = 0.35 + 0.8 * (m[i] / 255);
         a[i] = Math.min(255, kr * light); a[i + 1] = Math.min(255, kg * light); a[i + 2] = Math.min(255, kb * light);
+      }
+    } else {
+      for (let i = 0; i < a.length; i += 4) {
+        if (!a[i + 3]) continue;
+        const r = a[i], g = a[i + 1], b = a[i + 2];
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        if (mn >= 135 && mx - mn <= 40) {
+          const light = 0.45 + 0.75 * ((r + g + b) / 765);
+          a[i] = Math.min(255, kr * light); a[i + 1] = Math.min(255, kg * light); a[i + 2] = Math.min(255, kb * light);
+        }
       }
     }
     ctx.putImageData(d, 0, 0);
   }
-  recoloured[key] = cv;
+  // While the mask is still loading, draw this once without caching it.
+  if (!maskPending || !kit || kit === 'none') recoloured[key] = cv;
   return cv;
 }
 
@@ -181,7 +204,7 @@ export class Stage {
     const urls = [`assets/pitches/${pitch}_mid.png`, `assets/pitches/${pitch}_goal.png`, 'assets/staff/referee.png',
       'assets/fx/ball.png', 'assets/fx/blood.png', 'assets/fx/items.png', 'assets/fx/hits.png',
       'assets/crowd/crowd_1.png', 'assets/crowd/crowd_2.png', 'assets/crowd/crowd_3.png', 'assets/crowd/crowd_4.png'];
-    for (const t of [home, away]) for (const p of t.players) urls.push(`assets/players/${look(p).sheet}.png`);
+    for (const t of [home, away]) for (const p of t.players) urls.push(`assets/players/${look(p).sheet}.png`, `assets/players/kit/${look(p).sheet}.png`);
     preload([...new Set(urls)]).then(() => { this.ready = true; });
     this.running = true;
     const tick = () => { if (!this.running) return; this.draw(); requestAnimationFrame(tick); };
@@ -271,7 +294,7 @@ export class Stage {
 
   ball(x, y, spin = 0) {
     const f = SP.ball[Math.floor(spin) % SP.ball.length];
-    this.cell('assets/fx/ball.png', f, x, y + 6, { scale: 0.4 });
+    this.cell('assets/fx/ball.png', f, x, y + 6, { scale: 0.55 });
   }
 
   item(name, x, y = GROUND, scale = 1) { this.cell('assets/fx/items.png', SP.items[name], x, y, { scale }); }
