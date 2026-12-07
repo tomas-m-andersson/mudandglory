@@ -10,7 +10,7 @@ import { ensurePyramid, leagueTable, zone, LEAGUES, topUpSquad, createLeague, st
 import { setPiecesPanel, openCoach, closeCoach, coachPick, coachSub, coachShort, coachRole, coachFormation, coachTempo } from './matchday.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.12.3';
+const VERSION = '0.12.4';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -693,7 +693,7 @@ function rolesHtml(lu) {
 // A pitch seen from above, goals at the top and bottom. Your team attacks upwards.
 function pitchHtml(lu) {
   const byId = Object.fromEntries(game.players.map(p => [p.id, p]));
-  const ROW_Y = { GK: 85, DEF: 67, MID: 46, FWD: 24 };
+  const ROW_Y = { GK: 88, DEF: 69, MID: 47, FWD: 24 };
   const rows = { GK: [], DEF: [], MID: [], FWD: [] };
   const slotOf = {};
   lu.xi.forEach((x, i) => { slotOf[x.id] = i; if (byId[x.id]) rows[x.role].push(byId[x.id]); });
