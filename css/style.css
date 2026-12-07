@@ -1083,3 +1083,17 @@ body.dragging, body.dragging * { cursor: grabbing !important; }
 .roles-page { max-width: 640px; }
 .roles-page > .panel { margin: 0; }
 @media (min-width: 1000px) { .squad-layout { grid-template-areas: "left right"; grid-template-rows: auto; } }
+
+/* Captain and set pieces: drop places */
+.roles-panel { margin: 0; }
+.sp-slot { display: flex; flex-direction: column; gap: 8px; padding: 12px; margin: 0 0 12px; background: #2c2017; border: 3px dashed var(--edge); }
+.sp-slot.set { border-style: solid; border-color: #6b5233; }
+.sp-slot.drop-over, .pick-mode .sp-slot { border-color: var(--gold); }
+.sp-slot.drop-over { background: #4a3524; }
+.sp-label { display: flex; flex-direction: column; gap: 2px; }
+.sp-label strong { color: var(--gold); font-size: 16px; }
+.sp-player { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.sp-player .pinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sp-player .pname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-player .btn { flex: none; }
+.job-tag { display: inline-block; margin-left: 4px; padding: 0 4px; font-size: 11px; line-height: 16px; background: var(--gold); color: #2a1d12; border-radius: 3px; }

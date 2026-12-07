@@ -10,7 +10,7 @@ import { ensurePyramid, leagueTable, zone, LEAGUES, topUpSquad, createLeague, st
 import { setPiecesPanel, openCoach, closeCoach, coachPick, coachSub, coachShort, coachRole, coachFormation, coachTempo } from './matchday.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.12.2';
+const VERSION = '0.12.3';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -597,35 +597,21 @@ function screenSquad() {
       ${squadTabs()}
       ${squadStatsHtml()}`, 'squad');
   }
+  const lu = userLineup(game);
+  const groups = squadGroupsHtml(lu);
+  const pickedName = esc(game.players.find(p => p.id === pickedForXI)?.name || '');
   if (squadView === 'roles') {
     return layout(`<div class="cal-top"><h1>Squad</h1><span class="muted">${game.players.length} / ${SQUAD_MAX} players</span></div>
       ${squadTabs()}
-      <div class="roles-page">${setPiecesPanel()}</div>`, 'squad');
+      ${pickedForXI ? `<p class="pick-hint">Now tap a job on the left to give it to ${pickedName}. <button class="btn small-btn" data-act="xi-cancel">Cancel</button></p>` : ''}
+      <div class="squad-layout">
+        <div class="squad-left">${rolesHtml(lu)}</div>
+        <div class="squad-right"><div class="squad-groups">${groups}</div></div>
+      </div>`, 'squad');
   }
-  const lu = userLineup(game);
-  const startRole = Object.fromEntries(lu.xi.map(x => [x.id, x.role]));
-  const onBench = new Set(lu.bench);
-  const groups = POSITIONS.map(pos => {
-    const list = game.players.filter(p => p.pos === pos).sort((a, b) => overall(b) - overall(a));
-    return `<div class="squad-group">
-      <h2 class="group-title">${POS_NAMES[pos]} <span class="muted small">${list.length}</span></h2>
-      <div class="plist">
-        ${list.map(p => `
-          <button class="prow panel ${startRole[p.id] ? 'starting' : ''} ${pickedForXI === p.id ? 'picked' : ''}" data-go="player/${p.id}" data-drag="${p.id}">
-            ${faceHTML(p, 48)}
-            <span class="ovr ${ovrClass(overall(p))}">${overall(p)}</span>
-            <span class="pinfo"><span class="pname">${esc(p.name)}${p.id === game.setPieces?.captain ? ' <span class="capt">C</span>' : ''}</span>
-              <span class="muted small">${raceName(p.race)} · ${p.pos} · Age ${p.age}</span>
-              ${startRole[p.id] ? `<span class="small start-tag">Starts${startRole[p.id] !== p.pos ? ` as ${startRole[p.id]}` : ''}</span>` : onBench.has(p.id) ? '<span class="small muted">Bench</span>' : ''}
-              ${p.injury ? `<span class="small injured">${esc(p.injury.name)}, ${p.injury.weeks} ${p.injury.weeks === 1 ? 'week' : 'weeks'}</span>` : ''}
-              ${p.suspended ? `<span class="small injured">Suspended, ${p.suspended} ${p.suspended === 1 ? 'match' : 'matches'}</span>` : ''}</span>
-            <span class="cond" title="Condition"><span style="width:${p.condition}%"></span></span>
-          </button>`).join('')}
-      </div></div>`;
-  }).join('');
   return layout(`<div class="cal-top"><h1>Squad</h1><span class="muted">${game.players.length} / ${SQUAD_MAX} players · Wages ${wageBill(game)} gold / week</span></div>
     ${squadTabs()}
-    ${pickedForXI ? `<p class="pick-hint">Now tap a player on the pitch to swap with ${esc(game.players.find(p => p.id === pickedForXI)?.name || '')}. <button class="btn small-btn" data-act="xi-cancel">Cancel</button></p>` : ''}
+    ${pickedForXI ? `<p class="pick-hint">Now tap a player on the pitch to swap with ${pickedName}. <button class="btn small-btn" data-act="xi-cancel">Cancel</button></p>` : ''}
     <div class="squad-layout">
       <div class="squad-left">
         <section class="panel pitch-panel">
@@ -640,6 +626,68 @@ function screenSquad() {
         <div class="squad-groups">${groups}</div>
       </div>
     </div>`, 'squad');
+}
+
+// The player cards, grouped by position. Cards can be dragged onto the pitch or onto a job.
+function squadGroupsHtml(lu) {
+  const startRole = Object.fromEntries(lu.xi.map(x => [x.id, x.role]));
+  const onBench = new Set(lu.bench);
+  const sp = game.setPieces || {};
+  const jobs = id => [['captain', 'C'], ['penalty', 'Pen'], ['freeKick', 'FK'], ['corner', 'Cor']].filter(([k]) => sp[k] === id).map(([, t]) => `<span class="job-tag">${t}</span>`).join('');
+  return POSITIONS.map(pos => {
+    const list = game.players.filter(p => p.pos === pos).sort((a, b) => overall(b) - overall(a));
+    return `<div class="squad-group">
+      <h2 class="group-title">${POS_NAMES[pos]} <span class="muted small">${list.length}</span></h2>
+      <div class="plist">
+        ${list.map(p => `
+          <button class="prow panel ${startRole[p.id] ? 'starting' : ''} ${pickedForXI === p.id ? 'picked' : ''}" data-go="player/${p.id}" data-drag="${p.id}">
+            ${faceHTML(p, 48)}
+            <span class="ovr ${ovrClass(overall(p))}">${overall(p)}</span>
+            <span class="pinfo"><span class="pname">${esc(p.name)}</span>
+              <span class="muted small">${raceName(p.race)} · ${p.pos} · Age ${p.age}</span>
+              ${startRole[p.id] ? `<span class="small start-tag">Starts${startRole[p.id] !== p.pos ? ` as ${startRole[p.id]}` : ''} ${jobs(p.id)}</span>` : onBench.has(p.id) ? `<span class="small muted">Bench ${jobs(p.id)}</span>` : jobs(p.id) ? `<span class="small">${jobs(p.id)}</span>` : ''}
+              ${p.injury ? `<span class="small injured">${esc(p.injury.name)}, ${p.injury.weeks} ${p.injury.weeks === 1 ? 'week' : 'weeks'}</span>` : ''}
+              ${p.suspended ? `<span class="small injured">Suspended, ${p.suspended} ${p.suspended === 1 ? 'match' : 'matches'}</span>` : ''}</span>
+            <span class="cond" title="Condition"><span style="width:${p.condition}%"></span></span>
+          </button>`).join('')}
+      </div></div>`;
+  }).join('');
+}
+
+// Captain and set-piece takers: four places to drop a player on.
+const JOBS = [
+  ['captain', 'Captain', 'DIS', 'Keeps heads cool: fewer fouls and cards. Rallies the team when it is behind.'],
+  ['penalty', 'Penalties', 'SHO', 'Takes the penalties.'],
+  ['freeKick', 'Free kicks', 'TEC', 'Takes shots from free kicks.'],
+  ['corner', 'Corners', 'TEC', 'Takes the corners. A good one means more headers.']
+];
+function rolesHtml(lu) {
+  const sp = game.setPieces || {};
+  const inXI = new Set(lu.xi.map(x => x.id));
+  const byId = Object.fromEntries(game.players.map(p => [p.id, p]));
+  const autoPick = k => {
+    if (k === 'captain') return [...lu.xi].map(x => byId[x.id]).filter(Boolean).sort((a, b) => b.stats.DIS + b.level - a.stats.DIS - a.level)[0];
+    const stat = JOBS.find(j => j[0] === k)[2];
+    return lu.xi.map(x => byId[x.id]).filter(p => p && p.pos !== 'GK').sort((a, b) => b.stats[stat] - a.stats[stat])[0];
+  };
+  const slot = ([k, label, stat, note]) => {
+    const p = byId[sp[k]];
+    const shown = p || autoPick(k);
+    const warn = p && !inXI.has(p.id) ? `<span class="small injured">Not in the starting eleven${p.injury ? ', injured' : p.suspended ? ', suspended' : ''}. Someone else takes over.</span>` : '';
+    return `<div class="sp-slot ${p ? 'set' : ''}" data-sp-slot="${k}">
+      <div class="sp-label"><strong>${label}</strong><span class="small muted">${note}</span></div>
+      <div class="sp-player">
+        ${shown ? `${faceHTML(shown, 48)}<span class="ovr ${ovrClass(shown.stats[stat])}" title="${stat}">${shown.stats[stat]}</span>
+          <span class="pinfo"><span class="pname">${esc(shown.name)}</span><span class="small muted">${p ? `Your choice · ${stat} ${shown.stats[stat]}` : `Automatic · ${stat} ${shown.stats[stat]}`}</span>${warn}</span>` : '<span class="muted">Nobody</span>'}
+        ${p ? `<button class="btn small-btn" data-act="sp-auto" data-k="${k}">Automatic</button>` : ''}
+      </div>
+    </div>`;
+  };
+  return `<section class="panel roles-panel">
+    <h2>Captain and set pieces</h2>
+    ${JOBS.map(slot).join('')}
+    <p class="small muted">Drag a player card onto a job. On a phone: hold a card, then tap a job. The number shows the stat that matters for the job. With Automatic, the best player in the starting eleven does it.</p>
+  </section>`;
 }
 
 // A pitch seen from above, goals at the top and bottom. Your team attacks upwards.
@@ -1207,6 +1255,7 @@ const actions = {
   'coach-open'() { openCoach(); },
   'xi-auto'() { delete game.manualXI; pickedForXI = null; persist(); render(); },
   'xi-cancel'() { pickedForXI = null; render(); },
+  'sp-auto'(btn) { if (game.setPieces) delete game.setPieces[btn.dataset.k]; persist(); render(); },
   'coach-close'() { closeCoach(); },
   'coach-pick'(btn) { coachPick(btn.dataset.kind, btn.dataset.id); },
   'coach-sub'() { coachSub(); },
@@ -1289,6 +1338,19 @@ let pickedForXI = null; // phone: a player picked with a long press, waiting for
 let drag = null;
 let swallowClick = false;
 
+const DROP = '.ptoken[data-slot], .sp-slot[data-sp-slot]';
+function dropOn(target, playerId) {
+  if (target.dataset.spSlot) {
+    const p = game.players.find(x => x.id === playerId);
+    if (!p) return;
+    game.setPieces = game.setPieces || {};
+    game.setPieces[target.dataset.spSlot] = playerId;
+    persist(); render();
+    return;
+  }
+  dropOnSlot(playerId, Number(target.dataset.slot));
+}
+
 function dropOnSlot(playerId, slot) {
   const p = game.players.find(x => x.id === playerId);
   if (!p) return;
@@ -1300,7 +1362,7 @@ function endDrag() {
   if (!drag) return;
   clearTimeout(drag.timer);
   drag.ghost?.remove();
-  document.querySelectorAll('.ptoken.drop-over').forEach(x => x.classList.remove('drop-over'));
+  document.querySelectorAll('.drop-over').forEach(x => x.classList.remove('drop-over'));
   document.body.classList.remove('dragging');
   drag = null;
 }
@@ -1328,7 +1390,7 @@ function startDrag() {
 
 document.addEventListener('pointerdown', e => {
   const el = e.target.closest('[data-drag]');
-  if (!el || e.button > 0 || !document.querySelector('.pitch-v')) return;
+  if (!el || e.button > 0 || !document.querySelector(DROP)) return;
   drag = { id: el.dataset.drag, el, x: e.clientX, y: e.clientY, started: false, touch: e.pointerType !== 'mouse' };
   if (drag.touch) drag.timer = setTimeout(startDrag, 400);
 });
@@ -1343,8 +1405,8 @@ document.addEventListener('pointermove', e => {
   if (!drag?.ghost) return;
   drag.ghost.style.left = `${e.clientX}px`;
   drag.ghost.style.top = `${e.clientY}px`;
-  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.ptoken[data-slot]');
-  document.querySelectorAll('.ptoken.drop-over').forEach(x => { if (x !== over) x.classList.remove('drop-over'); });
+  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(DROP);
+  document.querySelectorAll('.drop-over').forEach(x => { if (x !== over) x.classList.remove('drop-over'); });
   if (over) over.classList.add('drop-over');
 });
 document.addEventListener('pointerup', e => {
@@ -1352,25 +1414,25 @@ document.addEventListener('pointerup', e => {
   if (drag.started && !drag.touch) {
     swallowClick = true;
     setTimeout(() => { swallowClick = false; }, 50); // the click that ends a drag, if any, comes right away
-    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.ptoken[data-slot]');
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(DROP);
     const id = drag.id;
     endDrag();
-    if (over) dropOnSlot(id, Number(over.dataset.slot));
+    if (over) dropOn(over, id);
     return;
   }
   endDrag();
 });
 document.addEventListener('pointercancel', endDrag);
-document.addEventListener('contextmenu', e => { if (e.target.closest('[data-drag]') && document.querySelector('.pitch-v')) e.preventDefault(); });
+document.addEventListener('contextmenu', e => { if (e.target.closest('[data-drag]') && document.querySelector(DROP)) e.preventDefault(); });
 // After a drag, or while a player is picked on a phone, a tap does not open the player card.
 document.addEventListener('click', e => {
   if (swallowClick) { swallowClick = false; e.preventDefault(); e.stopPropagation(); return; }
   if (pickedForXI) {
-    const slotEl = e.target.closest('.ptoken[data-slot]');
-    if (slotEl) {
+    const slotEl = e.target.closest(DROP);
+    if (slotEl && !e.target.closest('[data-act]')) {
       e.preventDefault(); e.stopPropagation();
       const id = pickedForXI; pickedForXI = null;
-      dropOnSlot(id, Number(slotEl.dataset.slot));
+      dropOn(slotEl, id);
       render();
     } else if (e.target.closest('[data-drag]')) {
       e.preventDefault(); e.stopPropagation();
