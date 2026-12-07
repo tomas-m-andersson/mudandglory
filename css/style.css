@@ -878,3 +878,12 @@ th.sorted::after { content: ''; display: inline-block; width: 16px; height: 16px
 .offer-btns { display: flex; gap: 8px; }
 .offer-btns .btn { margin: 0; }
 .league-tabs button { white-space: nowrap; }
+
+/* Save manager */
+.saves .save-card { margin-bottom: 12px; }
+.saves .save-card.active { border-image-source: url(../assets/ui/k_panel_sel.png); }
+.save-head { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+.save-info { display: flex; flex-direction: column; gap: 2px; }
+.save-info strong { font-size: 18px; }
+.saves > .row-buttons { margin: 16px 0; }
+.save-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

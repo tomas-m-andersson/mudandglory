@@ -1,6 +1,6 @@
 import { STATS, STAT_NAMES, POSITIONS, POS_NAMES, rng, overall, makeSquad, villageName, clubName, wageFor } from './gen.js';
-import { loadSettings, saveSettings, loadGame, saveGame, deleteGame, fmtDateTime, isValidSave } from './state.js';
-import { ghLoad, ghSave } from './github.js';
+import { loadSettings, saveSettings, loadGame, saveGame, deleteGame, deleteSave, loadSave, setActiveSave, listSaves, newSlotId, storageUsedKB, fmtDateTime, isValidSave } from './state.js';
+import { ghLoad, ghSave, ghList } from './github.js';
 import { pruneBonds } from './chem.js';
 import { initArt, preload, PLAYER_SHEETS, faceHTML, crestHTML, spriteHTML, hydrate, iconHTML, trophyHTML, chairmanHTML, emblemHTML, pitchFor } from './art.js';
 import { FOCUS, INTENSITY, DEFAULT_TRAINING, needFor, capFor } from './training.js';
@@ -8,7 +8,7 @@ import { ARENAS, SQUAD_MAX, SQUAD_MIN, TICKET, ALE, sponsorFor, prizeFor, TAVERN
 import { ensurePyramid, leagueTable, zone, LEAGUES, topUpSquad, createLeague, startNewSeason, userFixture, table, rounds, ordinal, hasPlayed, awayKit, club as getClub, fixtureDate, seasonStart, seasonEnd, addDays, weekday, dayLabel, MONTHS, WEEKDAYS } from './league.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.9.0';
+const VERSION = '0.9.1';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -29,15 +29,25 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const kitColor = id => (KITS.find(k => k.id === id) || KITS[0]).color;
 const raceName = id => data.raceById[id]?.name || id;
 const go = path => { location.hash = '#/' + path; };
+let storageWarned = false;
 const persist = () => {
   if (!game) return;
   for (const n of game.news) if (!n.date && game.date) n.date = game.date;
-  saveGame(game);
+  if (saveGame(game)) storageWarned = false;
+  else if (!storageWarned) {
+    storageWarned = true;
+    toast('The browser storage is full, so the game could not be saved. Delete an old save under Saves, or save to GitHub.', 'bad');
+  }
 };
+const slug = t => String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'club';
+const ghFolder = () => (settings.gh.path.includes('/') ? settings.gh.path.slice(0, settings.gh.path.lastIndexOf('/')) : 'save');
+const defaultGhPath = g => `${ghFolder()}/${slug(g.club.name)}-${g.slotId}.json`;
 
 // Older saves get any fields added in later versions.
 function migrate(g) {
   if (!g) return g;
+  // Each save has its own file on GitHub. The first save keeps the old file name.
+  if (!g.ghPath) g.ghPath = g.slotId === 's1' ? settings.gh.path : defaultGhPath(g);
   g.tactics = { ...DEFAULT_TACTICS, ...(g.tactics || {}) };
   g.matchCount = g.matchCount || 0;
   g.events = g.events || [];
@@ -170,7 +180,7 @@ function screenTitle() {
         ${game ? `<button class="btn primary" data-go="${game.pendingMatch ? 'match' : 'hub'}">${game.pendingMatch ? 'Resume match' : 'Continue'}</button>
           <div class="muted small center">${esc(game.club.name)} · Season ${game.season}, ${game.date}<br>Saved ${fmtDateTime(game.savedAt)}</div>` : ''}
         <button class="btn ${game ? '' : 'primary'}" data-go="new">New Game</button>
-        <button class="btn" data-act="gh-load">Load from GitHub</button>
+        <button class="btn" data-go="saves">Saves${listSaves().length ? ` (${listSaves().length})` : ''}</button>
         <button class="btn" data-go="settings">Settings</button>
       </div>
       <div class="muted small version">v${VERSION}</div>
@@ -190,6 +200,7 @@ function screenNew() {
     <div class="narrow">
       <h1>New Game</h1>
       <p class="muted">A village club with no money, no pitch worth the name and no hope. It is yours now.</p>
+      ${listSaves().length ? '<p class="small muted">This becomes a new save. Your other saves stay as they are, under Saves on the title screen.</p>' : ''}
       <form id="new-form" class="panel form">
         <label>Your name<input name="manager" maxlength="30" required value="${esc(draft.manager)}" placeholder="Manager name"></label>
         <label>Village<input name="village" maxlength="24" required value="${esc(draft.village)}"></label>
@@ -216,13 +227,13 @@ function readDraft() {
 
 async function createGame() {
   readDraft();
-  if (game && !(await confirmBox('Start over?', 'Your current save in this browser will be replaced. A save on GitHub stays until you save over it.', 'Start new game', true))) return;
   const seed = Date.now() >>> 0;
   const r = rng(seed);
   const players = makeSquad(r, data);
   const today = new Date().toISOString();
   game = {
     version: 1,
+    slotId: newSlotId(),
     seed,
     createdAt: today,
     manager: draft.manager.trim(),
@@ -243,6 +254,7 @@ async function createGame() {
       { week: 1, text: 'The squad is small, cheap and mostly sober. Mostly.' }
     ]
   };
+  game.ghPath = defaultGhPath(game);
   createLeague(game, data, KITS);
   game.news.push({ week: 1, text: `${game.club.name} have been entered into the ${game.league.name}. Seven other clubs, fourteen rounds, no mercy.` });
   draft = null;
@@ -896,6 +908,72 @@ function screenGameOver() {
   </div>`;
 }
 
+// ---------- save manager ----------
+
+let ghFiles = null; // the save files found on GitHub, when listed
+
+function screenSaves() {
+  const saves = listSaves();
+  const activeId = game?.slotId;
+  const card = sv => `<div class="panel save-card ${sv.id === activeId ? 'active' : ''}">
+      <div class="save-head">${crestHTML(sv.club, 48)}
+        <div class="save-info"><span class="save-name"><strong>${esc(sv.club)}</strong>${sv.id === activeId ? ' <span class="kbadge goal">In play</span>' : ''}</span>
+          <span class="muted small">${sv.manager ? `Manager ${esc(sv.manager)} · ` : ''}${esc(sv.league)} · Season ${sv.season} · ${esc(sv.date || '')}</span>
+          <span class="muted small">${(sv.gold ?? 0).toLocaleString('en-US')} gold · Last played ${fmtDateTime(sv.savedAt)}</span></div></div>
+      <div class="row-buttons">
+        <button class="btn small-btn primary" data-act="play-save" data-id="${sv.id}">${sv.id === activeId ? 'Continue' : 'Play'}</button>
+        <button class="btn small-btn" data-act="export-save" data-id="${sv.id}">Export</button>
+        <button class="btn small-btn danger" data-act="delete-save" data-id="${sv.id}">Delete</button>
+      </div>
+    </div>`;
+  const gh = ghFiles ? `<section class="panel">
+      <h2>Saves on GitHub</h2>
+      ${ghFiles.length ? ghFiles.map(f => `<div class="offer-row"><span><strong>${esc(f.name)}</strong> <span class="muted small">${Math.round(f.size / 1024)} KB</span></span>
+        <button class="btn small-btn" data-act="gh-load-file" data-path="${esc(f.path)}">Load</button></div>`).join('')
+        : `<p class="muted small">No save files in the folder ${esc(ghFolder())} yet.</p>`}
+    </section>` : '';
+  return `<div class="narrow saves">
+    <button class="btn small-btn" data-go="">Back</button>
+    <h1>Saves</h1>
+    <p class="small muted">Every club you start is its own save. They are kept in this browser, ${storageUsedKB()} KB in all. A browser holds about 5 000 KB, so delete old saves you do not need, or put them on GitHub.</p>
+    ${saves.length ? saves.map(card).join('') : '<p class="muted">No saves yet.</p>'}
+    <div class="row-buttons">
+      <button class="btn primary" data-go="new">New game</button>
+      <label class="btn file-btn">Import save file<input type="file" accept=".json,application/json" data-act-change="import"></label>
+      <button class="btn" data-act="gh-list">Load from GitHub</button>
+    </div>
+    ${gh}
+  </div>`;
+}
+
+function exportGame(g) {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  const name = `mud-and-glory-${slug(g.club.name)}-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.json`;
+  const url = URL.createObjectURL(new Blob([JSON.stringify(g, null, 2)], { type: 'application/json' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// A save from a file or from GitHub becomes a save of its own, or replaces the save it came from.
+async function addSave(g, where, ghPath) {
+  const same = listSaves().find(sv => ghPath && loadSave(sv.id)?.ghPath === ghPath);
+  if (same) {
+    if (!(await confirmBox('Replace this save?', `${same.club} in this browser came from the same file. Loading it replaces that save with ${g.club.name}, season ${g.season}, week ${g.week}.`, 'Replace'))) return;
+    g.slotId = same.id;
+  } else {
+    g.slotId = newSlotId();
+  }
+  if (ghPath) g.ghPath = ghPath;
+  else delete g.ghPath;
+  resetLive();
+  game = migrate(g);
+  persist();
+  toast(`${g.club.name} ${where}.`, 'good');
+  go(game.pendingMatch ? 'match' : 'hub');
+}
+
 function screenSettings() {
   const g = settings.gh;
   const body = `
@@ -916,10 +994,10 @@ function screenSettings() {
       <p class="small muted">The game is always saved in this browser. With a GitHub token it can also be saved to a file in your repo, so you can continue on another device.</p>
       <label>Owner<input data-gh="owner" value="${esc(g.owner)}"></label>
       <label>Repo<input data-gh="repo" value="${esc(g.repo)}"></label>
-      <label>File path<input data-gh="path" value="${esc(g.path)}"></label>
+      ${game ? `<label>File for this save<input data-ghpath="1" value="${esc(game.ghPath)}"></label>` : `<label>Save folder<input data-gh="path" value="${esc(g.path)}"></label>`}
       <label>Token<input data-gh="token" type="password" value="${esc(g.token)}" placeholder="github_pat_..." autocomplete="off"></label>
       <div class="row-buttons">
-        <button class="btn" data-act="gh-load">Load from GitHub</button>
+        <button class="btn" data-go="saves">Load from GitHub</button>
         <button class="btn primary" data-act="gh-save" ${game ? '' : 'disabled'}>Save to GitHub</button>
       </div>
       ${game ? `<p class="small muted">Last saved in this browser: ${fmtDateTime(game.savedAt)}</p>` : ''}
@@ -932,8 +1010,10 @@ function screenSettings() {
       </div>
     </section>
     ${game ? `<section class="panel form">
-      <h2>Danger zone</h2>
-      <button class="btn danger" data-act="delete">Delete save in this browser</button>
+      <h2>Saves</h2>
+      <p class="small muted">Start another club, switch between clubs, or delete old saves.</p>
+      <div class="row-buttons"><button class="btn" data-go="saves">Manage saves</button>
+      <button class="btn danger" data-act="delete">Delete this save</button></div>
     </section>` : ''}
     </div>
     <p class="muted small center">A Tale of Mud and Glory v${VERSION}</p>`;
@@ -1042,7 +1122,7 @@ const actions = {
     game.news.push({ week: game.week, text: `Work has started on the ${next.name}. The builders want ale in advance.` });
     persist(); render();
   },
-  'game-over-new'() { resetLive(); deleteGame(); game = null; go('new'); },
+  'game-over-new'() { resetLive(); deleteGame(game); game = null; go('new'); },
   'train-focus'(btn) { game.training.focus = btn.dataset.v; persist(); render(); },
   'train-intensity'(btn) { game.training.intensity = btn.dataset.v; persist(); render(); },
   'league-tab'(btn) { leagueTab = btn.dataset.tab; render(); },
@@ -1087,35 +1167,54 @@ const actions = {
   async 'gh-save'(btn) {
     if (!game || needToken()) return;
     btn.disabled = true;
-    try { await ghSave(settings.gh, game); toast('Saved to GitHub.', 'good'); }
+    try { await ghSave({ ...settings.gh, path: game.ghPath }, game); toast(`Saved to GitHub as ${game.ghPath}.`, 'good'); }
     catch (e) { toast(e.message, 'bad'); }
     btn.disabled = false;
   },
-  async 'gh-load'(btn) {
+  async 'gh-list'(btn) {
     if (needToken()) return;
     btn.disabled = true;
+    try { ghFiles = await ghList(settings.gh); render(); }
+    catch (e) { toast(e.message, 'bad'); btn.disabled = false; }
+  },
+  async 'gh-load-file'(btn) {
+    btn.disabled = true;
     try {
-      const g = await ghLoad(settings.gh);
-      if (!g) { toast('No save file found on GitHub yet.', 'bad'); }
-      else if (!isValidSave(g)) { toast('The file on GitHub is not a valid save.', 'bad'); }
-      else if (!game || await confirmBox('Load from GitHub?', `This replaces the save in this browser with ${g.club.name}, season ${g.season}, week ${g.week}.`, 'Load')) {
-        resetLive(); game = migrate(g); saveGame(game); toast('Loaded from GitHub.', 'good'); go('hub');
-      }
+      const g = await ghLoad({ ...settings.gh, path: btn.dataset.path });
+      if (!g || !isValidSave(g)) toast('That file is not a valid save.', 'bad');
+      else await addSave(g, 'loaded from GitHub', btn.dataset.path);
     } catch (e) { toast(e.message, 'bad'); }
     btn.disabled = false;
   },
-  export() {
-    const d = new Date();
-    const p = n => String(n).padStart(2, '0');
-    const name = `mud-and-glory-save-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.json`;
-    const url = URL.createObjectURL(new Blob([JSON.stringify(game, null, 2)], { type: 'application/json' }));
-    const a = Object.assign(document.createElement('a'), { href: url, download: name });
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  'play-save'(btn) {
+    const id = btn.dataset.id;
+    if (game?.slotId !== id) {
+      const g = loadSave(id);
+      if (!g) { toast('That save could not be read.', 'bad'); return; }
+      resetLive();
+      game = migrate(g);
+      setActiveSave(id);
+      persist();
+    }
+    go(game.gameOver ? 'hub' : game.pendingMatch ? 'match' : 'hub');
   },
+  'export-save'(btn) {
+    const g = btn.dataset.id === game?.slotId ? game : loadSave(btn.dataset.id);
+    if (g) exportGame(g);
+  },
+  async 'delete-save'(btn) {
+    const sv = listSaves().find(x => x.id === btn.dataset.id);
+    if (!sv) return;
+    if (!(await confirmBox(`Delete ${sv.club}?`, `The save is removed from this browser for good. It cannot be undone. A copy on GitHub or an exported file is not affected.`, 'Delete', true))) return;
+    deleteSave(sv.id);
+    if (game?.slotId === sv.id) { resetLive(); game = null; }
+    toast(`${sv.club} deleted.`);
+    render();
+  },
+  export() { if (game) exportGame(game); },
   async delete() {
-    if (await confirmBox('Delete save?', 'This removes the game from this browser. It cannot be undone. A save on GitHub is not affected.', 'Delete', true)) {
-      resetLive(); deleteGame(); game = null; toast('Save deleted.'); go('');
+    if (await confirmBox(`Delete ${game.club.name}?`, 'This save is removed from this browser for good. It cannot be undone. Your other saves, and a copy on GitHub, are not affected.', 'Delete', true)) {
+      resetLive(); deleteGame(game); game = null; toast('Save deleted.'); go('');
     }
   }
 };
@@ -1123,14 +1222,11 @@ const actions = {
 async function importFile(input) {
   const file = input.files[0];
   if (!file) return;
-  try {
-    const g = JSON.parse(await file.text());
-    if (!isValidSave(g)) throw new Error();
-    if (!game || await confirmBox('Import save?', `This replaces the save in this browser with ${g.club.name}, season ${g.season}, week ${g.week}.`, 'Import')) {
-      resetLive(); game = migrate(g); saveGame(game); toast('Save imported.', 'good'); go('hub');
-    }
-  } catch { toast('That file is not a valid save.', 'bad'); }
+  let g = null;
+  try { g = JSON.parse(await file.text()); } catch { g = null; }
   input.value = '';
+  if (!isValidSave(g)) { toast('That file is not a valid save.', 'bad'); return; }
+  await addSave(g, 'imported', g.ghPath);
 }
 
 document.addEventListener('click', e => {
@@ -1160,6 +1256,10 @@ document.addEventListener('change', e => {
   } else if (t.dataset.set) {
     settings[t.dataset.set] = t.type === 'checkbox' ? t.checked : t.value;
     saveSettings(settings);
+  } else if (t.dataset.ghpath && game) {
+    game.ghPath = t.value.trim() || defaultGhPath(game);
+    persist();
+    toast('Saved.');
   } else if (t.dataset.gh) {
     settings.gh[t.dataset.gh] = t.value.trim();
     saveSettings(settings);
@@ -1183,7 +1283,7 @@ function render() {
   if (path !== 'match') leaveMatch();
   const screens = {
     '': screenTitle, new: screenNew, hub: screenHub, squad: screenSquad,
-    player: () => screenPlayer(arg), settings: screenSettings,
+    player: () => screenPlayer(arg), settings: screenSettings, saves: screenSaves,
     prematch: screenPrematch, match: screenMatch, report: screenReport, league: screenLeague, calendar: screenCalendar, training: screenTraining, recruit: screenRecruit, club: screenClub, more: screenMore
   };
   $app.innerHTML = (screens[path] || screenTitle)();

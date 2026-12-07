@@ -32,6 +32,16 @@ function explain(status) {
   return `GitHub answered with error ${status}.`;
 }
 
+// The save files in the folder of the save path.
+export async function ghList(gh) {
+  const dir = gh.path.includes('/') ? gh.path.slice(0, gh.path.lastIndexOf('/')) : '';
+  const r = await call({ ...gh, path: dir });
+  if (r.status === 404) return [];
+  if (!r.ok) throw new Error(explain(r.status));
+  const j = await r.json();
+  return (Array.isArray(j) ? j : []).filter(f => f.type === 'file' && f.name.endsWith('.json')).map(f => ({ name: f.name, path: f.path, size: f.size }));
+}
+
 export async function ghLoad(gh) {
   const r = await call(gh, 'GET');
   if (r.status === 404) return null;
