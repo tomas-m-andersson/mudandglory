@@ -1047,3 +1047,15 @@ th.sorted::after { content: ''; display: inline-block; width: 16px; height: 16px
 .squad-group .plist > .prow { margin: 0; }
 @media (min-width: 1300px) { .squad-group .plist { grid-template-columns: repeat(2, 1fr); } }
 @media (min-width: 1900px) { .squad-group .plist { grid-template-columns: repeat(3, 1fr); } }
+
+/* Squad cards: all the same size. Columns share the width equally, long text is cut with "…". */
+.squad-group .plist { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1300px) { .squad-group .plist { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1900px) { .squad-group .plist { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.squad-group .prow { height: 104px; min-width: 0; width: 100%; flex-direction: row !important; align-items: center; overflow: hidden; }
+.squad-group .prow .pinfo { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.squad-group .prow .pinfo > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.squad-group .prow .pname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.squad-group .prow .face, .squad-group .prow .ovr, .squad-group .prow .cond { flex: none; }
+@media (min-width: 1900px) { .squad-group .plist { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.squad-group .prow .cond { width: 56px; }
