@@ -6,9 +6,10 @@ import { initArt, preload, PLAYER_SHEETS, faceHTML, crestHTML, spriteHTML, hydra
 import { FOCUS, INTENSITY, DEFAULT_TRAINING, needFor, capFor } from './training.js';
 import { ARENAS, SQUAD_MAX, SQUAD_MIN, TICKET, ALE, sponsorFor, prizeFor, TAVERN_COST, DEBT_LIMIT, money, wageBill, upkeep, demand, startBuilding, checkConstruction, constructionDate, releaseCost, extendOffer, seasonContracts, recruitPool, tryoutPool, bookTryouts, TRYOUT_COST, marketPool, marketPlayer, buyPlayer, acceptOffer, transferValue, signPlayer } from './club.js';
 import { ensurePyramid, leagueTable, zone, LEAGUES, topUpSquad, createLeague, startNewSeason, userFixture, table, rounds, ordinal, hasPlayed, awayKit, club as getClub, fixtureDate, seasonStart, seasonEnd, addDays, weekday, dayLabel, MONTHS, WEEKDAYS } from './league.js';
+import { setPiecesPanel, openCoach, closeCoach, coachPick, coachSub, coachShort, coachRole, coachFormation, coachTempo } from './matchday.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.9.1';
+const VERSION = '0.10.0';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -616,7 +617,8 @@ function screenSquad() {
   return layout(`<div class="cal-top"><h1>Squad</h1><span class="muted">${game.players.length} / ${SQUAD_MAX} players · Wages ${wageBill(game)} gold / week</span></div>
     <div class="seg tabs small-seg"><button class="on" data-act="squad-view" data-v="list">Players</button><button data-act="squad-view" data-v="stats">Statistics</button></div>
     <div class="row-buttons left"><button class="btn small-btn" data-go="recruit">Recruit players</button></div>
-    <div class="squad-groups">${groups}</div>`, 'squad');
+    <div class="squad-groups">${groups}</div>
+    <div class="squad-sp">${setPiecesPanel()}</div>`, 'squad');
 }
 
 function statBar(k, v) {
@@ -1157,6 +1159,11 @@ const actions = {
   'report-half'(btn) { setReportHalf(btn.dataset.v === '1'); render(); },
   'match-continue'() { continueMatch(); },
   'match-pause'() { togglePause(); },
+  'coach-open'() { openCoach(); },
+  'coach-close'() { closeCoach(); },
+  'coach-pick'(btn) { coachPick(btn.dataset.kind, btn.dataset.id); },
+  'coach-sub'() { coachSub(); },
+  'coach-short'() { coachShort(); },
   reroll() {
     readDraft();
     const r = rng(Date.now() >>> 0);
@@ -1248,6 +1255,17 @@ document.addEventListener('change', e => {
   if (t.dataset.ind) {
     if (t.value) game.training.individual[t.dataset.ind] = t.value;
     else delete game.training.individual[t.dataset.ind];
+    persist();
+    render();
+  } else if (t.dataset.coachRole) {
+    coachRole(t.dataset.coachRole, t.value);
+  } else if (t.dataset.coachFormation) {
+    coachFormation(t.value);
+  } else if (t.dataset.coachTempo) {
+    coachTempo(t.value);
+  } else if (t.dataset.sp) {
+    game.setPieces = game.setPieces || {};
+    if (t.value) game.setPieces[t.dataset.sp] = t.value; else delete game.setPieces[t.dataset.sp];
     persist();
     render();
   } else if (t.dataset.tac) {

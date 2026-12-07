@@ -1,7 +1,7 @@
 // Match day: preparation, the live match and the report.
 
 import { rng, overall } from './gen.js';
-import { Stage, pitchFor, faceHTML, crestHTML, iconHTML } from './art.js';
+import { Stage, pitchFor, faceHTML, crestHTML, iconHTML, hydrate } from './art.js';
 
 // Small pixel icons for match events. n = how many (goals).
 const evIcon = (key, n = 1) => Array.from({ length: Math.max(1, n) }, () => iconHTML('match', key, 20, key)).join('');
@@ -25,6 +25,7 @@ export function initMatchday(c) { ctx = c; }
 
 export const DEFAULT_TACTICS = { formation: '4-4-2', mentality: 'Balanced', aggression: 'Hard', tempo: 'Mixed' };
 
+const ovrClass = v => (v >= 13 ? 'hi' : v >= 8 ? 'mid' : 'lo');
 const avgRating = players => Math.round(players.reduce((s, p) => s + overall(p), 0) / players.length);
 
 // ---------- preparation ----------
@@ -75,7 +76,7 @@ export function screenPrematch() {
   const injured = game.players.filter(p => p.injury);
   const suspended = game.players.filter(p => p.suspended);
   const row = (p, role) => `<div class="lrow"><span class="role">${role}</span>${faceHTML(p, 32)}<span class="ovr sm">${overall(p)}</span>
-    <span class="pinfo"><span class="pname">${esc(p.name)}</span><span class="muted small">${raceName(p.race)}${p.pos !== role ? ` · plays ${p.pos}` : ''} · Condition ${p.condition}%</span></span></div>`;
+    <span class="pinfo"><span class="pname">${esc(p.name)}${p.id === (game.setPieces || {}).captain ? ' <span class="capt">C</span>' : ''}</span><span class="muted small">${raceName(p.race)}${p.pos !== role ? ` · plays ${p.pos}` : ''} · Condition ${p.condition}%</span></span></div>`;
   return ctx.layout(`
     <h1>Match Day</h1>
     ${versus(info)}
@@ -93,6 +94,7 @@ export function screenPrematch() {
       <p class="small muted">Hard and Dirty win more tackles but bring cards and broken bones, for both sides. Your best players are picked automatically.</p>
     </section>
     ${chemPanel(lineup)}
+    ${setPiecesPanel()}
     <section class="panel">
       <h2>Starting eleven</h2>
       ${lineup.xi.map(({ id, role }) => row(byId[id], role)).join('')}
@@ -106,6 +108,34 @@ export function screenPrematch() {
       <button class="btn" data-go="hub">Back</button>
       <button class="btn primary" data-act="kickoff">Kick off</button>
     </div>`, 'hub');
+}
+
+// Captain and set-piece takers, chosen between matches.
+const SET_PIECES = [
+  ['captain', 'Captain', 'Keeps heads cool: fewer fouls and cards. Rallies the team when it is behind.'],
+  ['penalty', 'Penalties', ''],
+  ['freeKick', 'Free kicks', ''],
+  ['corner', 'Corners', '']
+];
+export function setPiecesPanel() {
+  const { game, esc } = ctx;
+  const sp = game.setPieces || {};
+  const avail = game.players.filter(p => !p.dead).sort((a, b) => a.name.localeCompare(b.name));
+  const lu = pickLineup(game.players, game.tactics.formation);
+  const inXI = new Set(lu.xi.map(x => x.id));
+  const best = k => [...avail].filter(p => inXI.has(p.id) && p.pos !== 'GK').sort((a, b) => b.stats[k] - a.stats[k])[0];
+  const hint = { penalty: best('SHO'), freeKick: best('TEC'), corner: best('TEC') };
+  return `<section class="panel form set-pieces">
+    <h2>Captain and set pieces</h2>
+    ${SET_PIECES.map(([k, label, note]) => {
+      const cur = avail.find(p => p.id === sp[k]);
+      const warn = cur && !inXI.has(cur.id) ? `<span class="small injured">${esc(cur.name)} is not in the starting eleven${cur.injury ? ' (injured)' : cur.suspended ? ' (suspended)' : ''}. Someone else takes over.</span>` : '';
+      return `<label>${label}
+        <select data-sp="${k}"><option value="">Automatic</option>${avail.map(p => `<option value="${p.id}" ${p.id === sp[k] ? 'selected' : ''}>${esc(p.name)} (${p.pos}, ${k === 'captain' ? `DIS ${p.stats.DIS}` : k === 'penalty' ? `SHO ${p.stats.SHO}` : `TEC ${p.stats.TEC}`})</option>`).join('')}</select>
+        ${warn}${note ? `<span class="small muted">${note}</span>` : ''}${!cur && hint[k] ? `<span class="small muted">Best right now: ${esc(hint[k].name)}</span>` : ''}</label>`;
+    }).join('')}
+    <p class="small muted">Automatic: the most disciplined player wears the armband, and someone suitable steps up for set pieces. A chosen player who is not on the pitch is replaced the same way.</p>
+  </section>`;
 }
 
 function chemPanel(lineup) {
@@ -159,6 +189,7 @@ export function kickoff() {
     seed: (game.seed + game.season * 100003 + game.league.round * 101 + 1) >>> 0,
     tactics: { ...game.tactics },
     chem: lineupChem(game.players, pickLineup(game.players, game.tactics.formation), game.bonds).value,
+    setPieces: { ...(game.setPieces || {}) },
     settings: { gore: settings.gore, deaths: settings.deaths },
     steps: 0,
     shown: 0,
@@ -183,12 +214,19 @@ function buildLive() {
   const myTeam = { name: me.name, kit: me.kit, players: mine, tactics: { ...pm.tactics }, lineup: pickLineup(mine, pm.tactics.formation) };
   const oppTeam = { name: opp.name, kit: opp.kit, players: theirs, tactics: { ...opp.tactics }, lineup: pickLineup(theirs, opp.tactics.formation) };
   myTeam.chem = pm.chem ?? lineupChem(mine, myTeam.lineup, game.bonds).value;
+  myTeam.setPieces = { ...(pm.setPieces || {}) };
   oppTeam.chem = lineupChem(theirs, oppTeam.lineup).value;
   const [home, away] = pm.userSide === 'home' ? [myTeam, oppTeam] : [oppTeam, myTeam];
   away.kit = awayKit(home.kit, away.kit);
   const homeClub = pm.userSide === 'home' ? me : opp;
-  const match = createMatch({ home, away, seed: pm.seed, settings: pm.settings, text: data.commentary, crowd: pm.crowd ?? homeClub.arena.capacity });
-  const applyChanges = step => pm.changes.filter(c => c.step === step).forEach(c => match.setTactics(pm.userSide, c.patch));
+  const match = createMatch({ home, away, seed: pm.seed, settings: pm.settings, text: data.commentary, crowd: pm.crowd ?? homeClub.arena.capacity, manual: pm.userSide });
+  // Everything the manager did, at the step it was done.
+  const applyChanges = step => pm.changes.filter(c => c.step === step).forEach(c => {
+    if (c.patch) match.setTactics(pm.userSide, c.patch);
+    if (c.sub) match.substitute(pm.userSide, ...c.sub);
+    if (c.short) match.playShort(pm.userSide, c.short);
+    if (c.roles) match.setRoles(pm.userSide, c.roles);
+  });
   for (let i = 0; i < pm.steps; i++) { applyChanges(i); match.next(); }
   applyChanges(pm.steps);
   live = {
@@ -229,6 +267,7 @@ export function screenMatch() {
           <div class="live-stats" id="live-stats" hidden></div>
           <ol class="feed" id="feed"></ol>
         </div>
+        <div class="coach-wrap" id="coach" hidden></div>
         <aside class="lineup" id="lineup-away"></aside>
       </div>
       <footer class="match-controls" id="controls">
@@ -236,6 +275,7 @@ export function screenMatch() {
         ${seg('aggression', AGGRESSIONS, t.aggression)}
         <div class="row-buttons">
           <button class="btn small-btn ${live.paused ? 'paused' : ''}" data-act="match-pause" id="pause-btn">${live.paused ? 'Resume' : 'Pause'}</button>
+          <button class="btn small-btn primary" data-act="coach-open">Team</button>
           <button class="btn small-btn" data-act="match-speed" id="speed-btn">Speed: ${ctx.settings.speed}</button>
           <button class="btn small-btn" data-act="match-stats">Stats</button>
           <button class="btn small-btn" data-act="match-skip">Skip to end</button>
@@ -316,8 +356,8 @@ function showHalftime() {
     <div class="hl-title">HALF-TIME</div>
     <div class="hl-text">${ctx.esc(m.home.name)} ${m.home.score} - ${m.away.score} ${ctx.esc(m.away.name)}</div>
     ${statTable(matchStats(m.events, live.shown), m.home.name, m.away.name, HALF_KEYS)}
-    <p class="small muted">Change mentality or aggression below if you want, then send them back out.</p>
-    <button class="btn primary" data-act="match-continue">Start second half</button></div>`;
+    <p class="small muted">Make changes with Team, or change mentality and aggression below, then send them back out.</p>
+    <div class="row-buttons"><button class="btn" data-act="coach-open">Team</button><button class="btn primary" data-act="match-continue">Start second half</button></div></div>`;
   box.classList.add('show');
 }
 
@@ -357,7 +397,7 @@ function schedule(ms) {
 function step() {
   if (!live || live.applied) return;
   live.timer = null;
-  if (live.paused || live.waiting) return;
+  if (live.paused || live.waiting || live.coach) return;
   if (!document.getElementById('feed')) return; // left the screen
   if (!live.queue.length) {
     if (live.match.done) { hideHighlight(); finishUi(); return; }
@@ -375,7 +415,144 @@ function step() {
     return;
   }
   if (e.highlight) showHighlight(e);
+  // One of yours is carried off: you pick who comes on.
+  if (e.team === live.userSide && e.pid && live.match.pendingSubs(live.userSide).some(n => n.out === e.pid)) {
+    openCoach(e.pid);
+    return;
+  }
   schedule(delayFor(e));
+}
+
+// ---------- the manager's decisions during a match ----------
+
+function record(change) {
+  const pm = ctx.game.pendingMatch;
+  if (!pm) return;
+  pm.changes.push({ step: live.steps, ...change });
+  ctx.persist();
+}
+
+// injured: the id of a player who has just been carried off and needs replacing.
+export function openCoach(injured = null) {
+  if (!live || live.applied || live.match.done) return;
+  clearTimeout(live.timer);
+  live.timer = null;
+  live.coach = { off: injured || live.coach?.off || null, on: null, injured, done: [] };
+  drawCoach();
+  const box = document.getElementById('coach');
+  if (box) box.scrollTop = 0;
+}
+
+function drawCoach() {
+  const box = document.getElementById('coach');
+  if (!box || !live.coach) return;
+  const { esc } = ctx;
+  const m = live.match, side = live.userSide, c = live.coach;
+  const team = m[side];
+  const byId = Object.fromEntries(team.players.map(p => [p.id, p]));
+  const pending = m.pendingSubs(side);
+  const on = m.onPitch(side);
+  const bench = m.bench(side);
+  const left = m.subsLeft(side);
+  const cap = m.captain(side);
+  const roleSel = (id, role) => `<select data-coach-role="${id}">${['GK', 'DEF', 'MID', 'FWD'].map(r => `<option ${r === role ? 'selected' : ''}>${r}</option>`).join('')}</select>`;
+  const prow = (p, extra, pickKind, chosen) => `<button class="coach-row ${chosen ? 'chosen' : ''}" data-act="coach-pick" data-kind="${pickKind}" data-id="${p.id}">
+      ${faceHTML(p, 40)}<span class="ovr ${ovrClass(overall(p))}">${overall(p)}</span>
+      <span class="cinfo"><strong>${esc(p.name)}${p.id === cap ? ' <span class="capt">C</span>' : ''}</strong><span class="muted small">${ctx.raceName(p.race)} · ${p.pos} · Condition ${p.condition ?? 100}%</span></span>${extra}</button>`;
+  box.innerHTML = `<div class="panel coach">
+    <h2>${c.injured ? 'Injury: pick a replacement' : 'Team'}</h2>
+    <p class="small muted">${m.minute}' · ${left} ${left === 1 ? 'substitution' : 'substitutions'} left. The match is paused while you decide.</p>
+    ${c.done.map(t => `<p class="small good">${esc(t)}</p>`).join('')}
+    ${pending.length ? `<h3>Carried off</h3>${pending.map(n => prow(byId[n.out], `<span class="role-tag injured">${n.role}</span>`, 'off', c.off === n.out)).join('')}` : ''}
+    <h3>On the pitch <span class="muted small">${on.length} players</span></h3>
+    <div class="coach-list">${on.map(x => `<div class="coach-line">${prow(byId[x.id], '', 'off', c.off === x.id)}${roleSel(x.id, x.role)}</div>`).join('')}</div>
+    <h3>Bench</h3>
+    <div class="coach-list">${bench.length ? bench.map(id => prow(byId[id], '', 'on', c.on === id)).join('') : '<p class="muted small">Nobody left on the bench.</p>'}</div>
+    <div class="coach-form">
+      <label>Formation <select data-coach-formation="1">${Object.keys(FORMATIONS).map(f => `<option ${f === team.tactics.formation ? 'selected' : ''}>${f}</option>`).join('')}</select></label>
+      <label>Tempo <select data-coach-tempo="1">${TEMPOS.map(t => `<option ${t === team.tactics.tempo ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    </div>
+    <p class="small muted">Tap a player on the pitch, then one on the bench, and make the change. A new formation moves everyone to the best positions for it. You can also move single players with the position boxes.</p>
+    <div class="row-buttons">
+      ${c.injured && pending.some(n => n.out === c.injured) ? '<button class="btn danger" data-act="coach-short">Play on a man short</button>' : ''}
+      <button class="btn" data-act="coach-sub" ${c.off && c.on && left > 0 ? '' : 'disabled'}>Make the change</button>
+      <button class="btn primary" data-act="coach-close" ${c.injured && pending.some(n => n.out === c.injured) ? 'disabled' : ''}>Back to the match</button>
+    </div>
+  </div>`;
+  box.hidden = false;
+  hydrate(box);
+}
+
+export function coachPick(kind, id) {
+  if (!live?.coach) return;
+  live.coach[kind] = live.coach[kind] === id ? null : id;
+  drawCoach();
+}
+
+export function coachSub() {
+  const c = live?.coach;
+  if (!c?.off || !c.on) return;
+  const m = live.match, side = live.userSide;
+  const pending = m.pendingSubs(side).find(n => n.out === c.off);
+  const role = pending?.role || m.onPitch(side).find(x => x.id === c.off)?.role;
+  const evs = m.substitute(side, c.off, c.on, role);
+  if (!evs.length) return;
+  record({ sub: [c.off, c.on, role] });
+  live.queue.push(...evs);
+  const byId = Object.fromEntries(m[side].players.map(p => [p.id, p]));
+  c.done.push(`${byId[c.on].name} comes on for ${byId[c.off].name}.`);
+  c.off = null; c.on = null;
+  drawCoach();
+}
+
+export function coachShort() {
+  const c = live?.coach;
+  if (!c?.injured) return;
+  live.match.playShort(live.userSide, c.injured);
+  record({ short: c.injured });
+  c.done.push('You play on a man short.');
+  c.injured = null; c.off = null;
+  drawCoach();
+}
+
+export function coachRole(id, role) {
+  if (!live?.coach) return;
+  live.match.setRoles(live.userSide, [[id, role]]);
+  record({ roles: [[id, role]] });
+  drawCoach();
+  drawLineups();
+}
+
+export function coachFormation(formation) {
+  if (!live?.coach) return;
+  const m = live.match, side = live.userSide;
+  setTactic('formation', formation);
+  const byId = Object.fromEntries(m[side].players.map(p => [p.id, p]));
+  const players = m.onPitch(side).map(x => byId[x.id]).map(p => ({ ...p, injury: null, suspended: false }));
+  const roles = pickLineup(players, formation).xi.map(x => [x.id, x.role]);
+  m.setRoles(side, roles);
+  record({ roles });
+  drawCoach();
+  drawLineups();
+}
+
+export function coachTempo(tempo) { setTactic('tempo', tempo); drawLineups(); }
+
+export function closeCoach() {
+  if (!live?.coach) return;
+  if (live.coach.injured && live.match.pendingSubs(live.userSide).some(n => n.out === live.coach.injured)) return;
+  live.coach = null;
+  const box = document.getElementById('coach');
+  if (box) { box.hidden = true; box.innerHTML = ''; }
+  // Players moved: refresh the line-up beside the feed.
+  if (live.lineups) {
+    for (const x of live.match.onPitch(live.userSide)) {
+      const row = live.lineups[live.userSide].find(r => r.id === x.id && !r.off);
+      if (row) row.role = x.role;
+    }
+    drawLineups();
+  }
+  if (!live.paused && !live.waiting) schedule(400);
 }
 
 // ---------- line-ups beside the feed (wide screens) ----------
@@ -420,7 +597,7 @@ function drawLineups() {
     if (!box) continue;
     const t = m[side];
     const rows = live.lineups[side].map(r => `<li class="${r.off || r.red || r.dead ? 'gone' : ''}">
-      <span class="role">${r.role}</span>${live.lineups[side].byId[r.id] ? faceHTML(live.lineups[side].byId[r.id], 32) : ''}<span class="lname">${ctx.esc(r.name)}</span>
+      <span class="role">${r.role}</span>${live.lineups[side].byId[r.id] ? faceHTML(live.lineups[side].byId[r.id], 32) : ''}<span class="lname">${ctx.esc(r.name)}${r.id === m.captain(side) ? ' <span class="capt" title="Captain">C</span>' : ''}</span>
       <span class="lmarks">${r.on ? evIcon('in') : ''}${r.goals ? evIcon('goal', r.goals) : ''}${r.yellow && !r.red ? evIcon('yellow') : ''}${r.red ? evIcon('red') : ''}${r.dead ? evIcon('death') : r.injured ? evIcon('injury') : ''}${r.off && !r.red ? evIcon('out') : ''}</span></li>`).join('');
     box.style.setProperty('--kit', kitFor(side));
     box.innerHTML = `<h3>${teamChip(side)}</h3><p class="muted small">${t.tactics.formation} · ${t.tactics.mentality} · ${t.tactics.aggression}</p><ul>${rows}</ul>`;
@@ -457,6 +634,9 @@ function startLoop() {
     live.waiting = true;
   }
   if (live.waiting) { showHalftime(); return; }
+  // Left while a player waited to be replaced: ask again.
+  const waitingSub = live.match.pendingSubs(live.userSide)[0];
+  if (waitingSub) { openCoach(waitingSub.out); return; }
   if (!live.paused) schedule(seen.length ? 1200 : 600);
 }
 
@@ -487,6 +667,9 @@ export function cycleSpeed() {
 
 export function skipMatch() {
   if (!live || live.applied) return;
+  live.coach = null;
+  const cb = document.getElementById('coach');
+  if (cb) { cb.hidden = true; cb.innerHTML = ''; }
   clearTimeout(live.timer);
   live.timer = null;
   live.match.finish();

@@ -47,7 +47,8 @@ export function pickLineup(players, formation) {
   return { xi, bench };
 }
 
-export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
+// manual: the side whose substitutions the user makes (injured players wait for the user's choice).
+export function createMatch({ home, away, seed, settings, text, crowd = 50, manual = null }) {
   const r = makeRng(seed);
   const d20 = () => 1 + Math.floor(r() * 20);
   const pick = arr => arr[Math.floor(r() * arr.length)];
@@ -65,7 +66,14 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
     t.byId = Object.fromEntries(t.players.map(p => [p.id, p]));
     t.bench = [...t.lineup.bench];
     t.on = t.lineup.xi.map(({ id, role }) => addState(t, t.byId[id], role));
+    t.needSub = [];
+    t.setPieces = { ...(t.setPieces || {}) };
+    // No captain chosen: the most disciplined player on the pitch wears the armband.
+    if (!t.setPieces.captain || !t.on.some(x => x.p.id === t.setPieces.captain)) {
+      t.setPieces.captain = [...t.on].sort((a, b) => b.p.stats.DIS + b.p.level - a.p.stats.DIS - a.p.level)[0]?.p.id;
+    }
   }
+  let lastMin = 0;
 
   function addState(t, p, role) {
     const s = { p, team: t, role, yellow: 0, rating: 6, goals: 0, saves: 0, shots: 0, onTarget: 0, tackles: 0, fouls: 0, injury: null, sentOff: false, dead: false, out: false, lucky: false, trick: 0, minutes: 0, from: 0 };
@@ -80,8 +88,11 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
   let blood = false; // set by the first injury: gnolls go into a frenzy
 
   // Bonuses from traits and team chemistry that apply to every roll.
+  // The captain on the pitch keeps heads cool, and rallies the team when it is behind.
+  const captainOn = t => active(t).some(x => x.p.id === t.setPieces.captain);
   function traitBonus(s) {
     let b = s.team.chem || 0;
+    if (s.team.score < other(s.team).score && captainOn(s.team)) b += 1;
     if (has(s, 'pack_tactics') && count(s.team, 'kobold') >= 2) b += 1;
     if (has(s, 'blood_frenzy') && blood) b += 2;
     return b;
@@ -108,6 +119,12 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
     return weighted(list.length ? list : active(t).filter(s => s.role !== 'GK'), k, min) || active(t)[0];
   }
 
+  // The chosen taker for a set piece, if he is on the pitch. Otherwise someone suitable steps up.
+  function taker(t, kind, fallback) {
+    const id = t.setPieces[kind];
+    return (id && active(t).find(x => x.p.id === id)) || fallback();
+  }
+
   function keeper(t) {
     return active(t).find(s => s.role === 'GK') || active(t).sort((a, b) => b.p.stats.GK - a.p.stats.GK)[0];
   }
@@ -117,6 +134,7 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
     if (settings.gore && text[`${key}_gore`]) k = `${key}_gore`;
     let line = pick(text[k]);
     for (const [name, val] of Object.entries(vars)) line = line.split(`{${name}}`).join(val);
+    lastMin = min;
     events.push({ min, text: line, type: key, score: [home.score, away.score], vars, poss: curPoss, mi: momentNo, ...extra });
   }
 
@@ -137,6 +155,15 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
     s.minutes = min - s.from;
     if (s.sentOff) return;
     const cands = t.bench.map(id => t.byId[id]).filter(Boolean);
+    if (t.side === manual && t.subsLeft > 0 && cands.length) {
+      // The manager decides who comes on. Until then the team plays a man short.
+      t.needSub.push({ out: s.p.id, role: s.role });
+      return;
+    }
+    autoSub(t, s, min, cands);
+  }
+
+  function autoSub(t, s, min, cands = t.bench.map(id => t.byId[id]).filter(Boolean)) {
     if (t.subsLeft > 0 && cands.length) {
       cands.sort((a, b) => (b.pos === s.role) - (a.pos === s.role) || overall(b) - overall(a));
       const inP = cands[0];
@@ -209,7 +236,7 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
     const bru = eff(tackler, 'BRU', min);
     const hurt = d20() + (bru / 2) * brutal + AGG[tt.aggression].hurt;
     const resist = 19 + eff(victim, 'STR', min) / 3;
-    const foulRoll = d20() + eff(tackler, 'DIS', min) - AGG[tt.aggression].foul - (bru / 4) * (brutal > 1 ? 1.3 : 1) - (has(tackler, 'blood_frenzy') && blood ? 2 : 0);
+    const foulRoll = d20() + eff(tackler, 'DIS', min) - AGG[tt.aggression].foul - (bru / 4) * (brutal > 1 ? 1.3 : 1) - (has(tackler, 'blood_frenzy') && blood ? 2 : 0) + (captainOn(tackler.team) ? 1 : 0);
     const foul = foulRoll < 13;
     if (hurt > resist) injure(victim, tackler, Math.round(hurt - resist), min);
     if (foul) {
@@ -258,10 +285,10 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
   }
 
   function corner(att, min) {
-    const taker = pickRole(att, ['MID', 'FWD'], 'TEC', min);
-    if (!taker) return;
-    say(min, 'corner', { a: taker.p.name, team: att.name }, { team: att.side });
-    if (r() < (has(taker, 'tinker') ? 0.55 : 0.4)) {
+    const tk = taker(att, 'corner', () => pickRole(att, ['MID', 'FWD'], 'TEC', min));
+    if (!tk) return;
+    say(min, 'corner', { a: tk.p.name, team: att.name }, { team: att.side });
+    if (r() < (has(tk, 'tinker') ? 0.55 : 0.4)) {
       const big = active(att).filter(x => x.role !== 'GK').sort((x, y) => eff(y, 'STR', min) - eff(x, 'STR', min))[0];
       if (big) shoot(att, big, -3, min, 'header', 'STR', true);
     }
@@ -310,8 +337,8 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
         a.trick = half;
         if (d20() + 8 >= 15) {
           say(min, 'trick_ok', { a: a.p.name }, { team: att.side });
-          if (r() < 0.35) shoot(att, pickRole(att, ['FWD'], 'SHO', min), 6, min, 'penalty');
-          else shoot(att, pickRole(att, ['FWD', 'MID'], 'SHO', min), 0, min, 'free_kick');
+          if (r() < 0.35) shoot(att, taker(att, 'penalty', () => pickRole(att, ['FWD'], 'SHO', min)), 6, min, 'penalty');
+          else shoot(att, taker(att, 'freeKick', () => pickRole(att, ['FWD', 'MID'], 'SHO', min)), 0, min, 'free_kick');
         } else {
           say(min, 'trick_fail', { a: a.p.name }, { team: att.side });
           card(a, min, false);
@@ -332,7 +359,7 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
     if (isTackle && r() < 0.35) {
       const foul = tackle(d, a, min);
       if (foul && r() < 0.5) {
-        shoot(att, pickRole(att, ['FWD', 'MID'], 'SHO', min), 0, min, 'free_kick');
+        shoot(att, taker(att, 'freeKick', () => pickRole(att, ['FWD', 'MID'], 'SHO', min)), 0, min, 'free_kick');
         return;
       }
       if (a.out) return;
@@ -371,6 +398,13 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
     next() {
       if (done) return [];
       const before = events.length;
+      // Nobody chose a substitute: the usual one comes on.
+      for (const t of [home, away]) {
+        while (t.needSub.length) {
+          const n = t.needSub.shift();
+          autoSub(t, t.on.find(x => x.p.id === n.out), lastMin);
+        }
+      }
       if (!started) {
         started = true;
         say(0, 'kickoff', vars());
@@ -390,6 +424,45 @@ export function createMatch({ home, away, seed, settings, text, crowd = 50 }) {
     },
     finish() { while (!done) this.next(); },
     setTactics(side, patch) { Object.assign(teams[side].tactics, patch); },
+    get minute() { return lastMin; },
+    pendingSubs(side) { return teams[side].needSub.map(n => ({ ...n })); },
+    // The manager's substitution. out: a player on the pitch, or one waiting to be replaced.
+    substitute(side, outId, inId, role) {
+      const t = teams[side];
+      if (done || t.subsLeft <= 0 || !t.bench.includes(inId)) return [];
+      const s = t.on.find(x => x.p.id === outId);
+      if (!s) return [];
+      const before = events.length;
+      const pending = t.needSub.findIndex(n => n.out === outId);
+      if (pending >= 0) t.needSub.splice(pending, 1);
+      else if (s.out || s.sentOff || s.dead) return [];
+      else { s.out = true; s.minutes = lastMin - s.from; }
+      const inP = t.byId[inId];
+      t.bench = t.bench.filter(id => id !== inId);
+      t.subsLeft--;
+      const ns = addState(t, inP, role || s.role);
+      ns.from = lastMin;
+      t.on.push(ns);
+      say(lastMin, 'sub', { team: t.name, a: inP.name, b: s.p.name }, { team: t.side, pin: inP.id, pout: s.p.id, role: ns.role });
+      return events.slice(before);
+    },
+    // Play on a man short instead of bringing someone on.
+    playShort(side, outId) {
+      const t = teams[side];
+      t.needSub = t.needSub.filter(n => n.out !== outId);
+    },
+    // Move players to new positions: list of [id, role].
+    setRoles(side, list) {
+      const t = teams[side];
+      for (const [id, role] of list) {
+        const s = active(t).find(x => x.p.id === id);
+        if (s && ['GK', 'DEF', 'MID', 'FWD'].includes(role)) s.role = role;
+      }
+    },
+    onPitch(side) { return active(teams[side]).map(s => ({ id: s.p.id, role: s.role })); },
+    bench(side) { return [...teams[side].bench]; },
+    subsLeft(side) { return teams[side].subsLeft; },
+    captain(side) { return teams[side].setPieces.captain; },
     playerStates() { return Object.values(st); }
   };
 }
