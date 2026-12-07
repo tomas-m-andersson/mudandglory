@@ -10,7 +10,7 @@ import { ensurePyramid, leagueTable, zone, LEAGUES, topUpSquad, createLeague, st
 import { setPiecesPanel, openCoach, closeCoach, coachPick, coachSub, coachShort, coachRole, coachFormation, coachTempo } from './matchday.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.12.5';
+const VERSION = '0.13.0';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -592,6 +592,11 @@ function leagueStatsHtml() {
 }
 
 function screenSquad() {
+  if (squadView === 'contracts') {
+    return layout(`<div class="cal-top"><h1>Squad</h1><span class="muted">${game.players.length} / ${SQUAD_MAX} players · Wages ${wageBill(game)} gold / week</span></div>
+      ${squadTabs()}
+      ${contractsHtml()}`, 'squad');
+  }
   if (squadView === 'stats') {
     return layout(`<div class="cal-top"><h1>Squad</h1><span class="muted">${game.players.length} / ${SQUAD_MAX} players</span></div>
       ${squadTabs()}
@@ -710,9 +715,68 @@ function pitchHtml(lu) {
   return `<div class="pitch-v">${tokens}</div>`;
 }
 
+// ---------- contracts ----------
+
+let contractSort = 'seasons';
+const CONTRACT_COLS = [
+  ['name', 'Player', p => p.name],
+  ['pos', 'Pos', p => 'GDMF'.indexOf(p.pos[0])],
+  ['ovr', 'Rating', p => -overall(p)],
+  ['age', 'Age', p => p.age],
+  ['morale', 'Morale', p => -(p.morale ?? 60)],
+  ['wage', 'Wage / week', p => -p.contract.wage],
+  ['seasons', 'Seasons left', p => p.contract.seasons * 1000 - p.contract.wage],
+  ['value', 'Worth', p => -transferValue(game, data, p)]
+];
+
+function contractsHtml() {
+  const col = CONTRACT_COLS.find(c => c[0] === contractSort) || CONTRACT_COLS[6];
+  const list = [...game.players].sort((a, b) => { const x = col[2](a), y = col[2](b); return typeof x === 'string' ? x.localeCompare(y) : x - y; });
+  const bill = wageBill(game);
+  const expiring = game.players.filter(p => p.contract.seasons <= 1);
+  const nextBill = game.players.filter(p => p.contract.seasons > 1).reduce((s, p) => s + p.contract.wage, 0);
+  const ends = p => game.season + p.contract.seasons - 1;
+  const row = p => {
+    const o = extendOffer(p);
+    const exp = p.contract.seasons <= 1;
+    const unhappy = (p.morale ?? 60) < 35;
+    return `<tr class="${exp ? 'expiring' : ''}">
+      <td class="cname"><a href="#/player/${p.id}">${faceHTML(p, 32)}<span>${esc(p.name)}</span></a>${p.listed ? ' <span class="job-tag">For sale</span>' : ''}</td>
+      <td>${p.pos}</td>
+      <td><span class="ovr sm ${ovrClass(overall(p))}">${overall(p)}</span></td>
+      <td>${p.age}</td>
+      <td class="${unhappy ? 'injured' : ''}">${p.morale ?? 60}%</td>
+      <td class="num">${p.contract.wage}</td>
+      <td class="num ${exp ? 'injured' : ''}">${p.contract.seasons}</td>
+      <td>${exp ? '<strong class="injured">This season</strong>' : `Season ${ends(p)}`}</td>
+      <td class="num">${transferValue(game, data, p).toLocaleString('en-US')}</td>
+      <td class="actions">
+        ${p.contract.seasons > 2 ? '<span class="small muted ext-later">Can extend with 2 seasons left</span>' : `<button class="btn small-btn" data-act="extend" data-id="${p.id}" ${unhappy ? 'disabled title="Too unhappy to sign"' : ''}>+${o.seasons} seasons at ${o.wage}</button>`}
+        <button class="btn small-btn danger" data-act="release" data-id="${p.id}">Release (${releaseCost(p)})</button>
+      </td></tr>`;
+  };
+  return `<div class="contracts">
+    <section class="panel contract-sum">
+      <dl class="facts">
+        <dt>Wages now</dt><dd>${bill} gold / week</dd>
+        <dt>Contracts ending this season</dt><dd class="${expiring.length ? 'injured' : ''}">${expiring.length} ${expiring.length === 1 ? 'player' : 'players'}</dd>
+        <dt>Wages next season if nobody is extended</dt><dd>${nextBill} gold / week</dd>
+        <dt>Sponsor</dt><dd>+${sponsorFor(game).weekly} gold / week</dd>
+      </dl>
+      <p class="small muted">Players whose contract ends this season leave when the new season starts, unless you extend. You can extend when 2 seasons or fewer are left, and a new contract costs a bit more each week. Unhappy players (morale under 35%) will not sign. Releasing a player costs 4 weeks' wages.</p>
+    </section>
+    <section class="panel table-scroll">
+      <table class="stats contract-table">
+        <thead><tr>${CONTRACT_COLS.map(([k, label]) => `<th data-act="contract-sort" data-k="${k}" class="${k === contractSort ? 'sorted' : ''} ${k === 'name' ? 'cname' : ''}">${label}</th>${k === 'seasons' ? '<th>Ends</th>' : ''}`).join('')}<th></th></tr></thead>
+        <tbody>${list.map(row).join('')}</tbody>
+      </table>
+    </section>
+  </div>`;
+}
+
 function squadTabs() {
   const tab = (v, label) => `<button class="${squadView === v ? 'on' : ''}" data-act="squad-view" data-v="${v}">${label}</button>`;
-  return `<div class="tab-row"><div class="seg tabs small-seg">${tab('list', 'Players')}${tab('stats', 'Statistics')}${tab('roles', 'Captain and set pieces')}</div>
+  return `<div class="tab-row"><div class="seg tabs small-seg">${tab('list', 'Players')}${tab('stats', 'Statistics')}${tab('roles', 'Captain and set pieces')}${tab('contracts', 'Contracts')}</div>
     <button class="btn" data-go="recruit">Recruit players</button></div>`;
 }
 
@@ -773,7 +837,7 @@ function screenPlayer(id) {
             <dt>Length</dt><dd>${p.contract.seasons === 1 ? '<span class="injured">Ends after this season</span>' : `${p.contract.seasons} seasons`}</dd>
           </dl>
           <div class="row-buttons left">
-            ${p.contract.seasons === 1 ? `<button class="btn small-btn" data-act="extend" data-id="${p.id}">Extend: 2 seasons at ${extendOffer(p).wage} gold / week</button>` : ''}
+            ${p.contract.seasons <= 2 ? `<button class="btn small-btn" data-act="extend" data-id="${p.id}">Extend: 2 seasons at ${extendOffer(p).wage} gold / week</button>` : ''}
             <button class="btn small-btn" data-act="list-player" data-id="${p.id}">${p.listed ? 'Take off the transfer list' : `Transfer list (worth about ${transferValue(game, data, p).toLocaleString('en-US')})`}</button>
             <button class="btn small-btn danger" data-act="release" data-id="${p.id}">Release (${releaseCost(p)} gold)</button>
           </div>
@@ -1204,6 +1268,7 @@ const actions = {
     const p = game.players.find(x => x.id === btn.dataset.id);
     if (!p) return;
     if ((p.morale ?? 60) < 35) { toast(`${p.name} is too unhappy to sign. Raise his morale first.`, 'bad'); return; }
+    if (p.contract.seasons > 2) { toast(`${p.name} still has ${p.contract.seasons} seasons left. Talk again when 2 are left.`, 'bad'); return; }
     const o = extendOffer(p);
     p.contract.seasons += o.seasons;
     p.contract.wage = o.wage;
@@ -1224,6 +1289,7 @@ const actions = {
   'train-intensity'(btn) { game.training.intensity = btn.dataset.v; persist(); render(); },
   'league-tab'(btn) { leagueTab = btn.dataset.tab; render(); },
   'squad-view'(btn) { squadView = btn.dataset.v; render(); },
+  'contract-sort'(btn) { contractSort = btn.dataset.k; render(); },
   'squad-scope'(btn) { squadScope = btn.dataset.v; render(); },
   'squad-sort'(btn) { squadSort = btn.dataset.v; render(); },
   'cal-day'(btn) { calDay = btn.dataset.day; calMonth = calDay.slice(0, 7); render(); },

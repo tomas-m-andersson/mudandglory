@@ -1097,3 +1097,26 @@ body.dragging, body.dragging * { cursor: grabbing !important; }
 .sp-player .pname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sp-player .btn { flex: none; }
 .job-tag { display: inline-block; margin-left: 4px; padding: 0 4px; font-size: 11px; line-height: 16px; background: var(--gold); color: #2a1d12; border-radius: 3px; }
+
+/* Contracts */
+.contracts { display: flex; flex-direction: column; gap: var(--gap); }
+.contracts > .panel { margin: 0; }
+.contract-sum .facts { max-width: 560px; }
+.contract-table td, .contract-table th { white-space: nowrap; }
+.contract-table td.cname a { display: flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; }
+.contract-table td.cname a:hover span { color: var(--gold); }
+.contract-table th.cname, .contract-table td.cname { text-align: left; }
+.contract-table td.num { text-align: right; }
+.contract-table td.actions { display: flex; gap: 8px; justify-content: flex-end; }
+.contract-table tr.expiring td:first-child { box-shadow: inset 4px 0 0 var(--blood-hi); padding-left: 10px; }
+.contract-table .ovr.sm { display: inline-block; min-width: 28px; }
+.contract-table td, .contract-table th { text-align: center; }
+.contract-table td.num { text-align: center; }
+.contract-table td.actions { align-items: center; min-height: 52px; }
+.ext-later { display: inline-block; width: 168px; white-space: normal; text-align: right; }
+@media (max-width: 699px) {
+  .tab-row .seg.tabs { display: grid; grid-template-columns: 1fr 1fr; width: 100%; gap: 6px; }
+  .tab-row .seg.tabs button { min-width: 0; white-space: normal; line-height: 1.15; }
+  .tab-row > .btn { width: 100%; }
+}
+.contract-sum .facts dd { white-space: nowrap; }
