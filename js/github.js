@@ -84,3 +84,13 @@ export async function ghPut(gh, game, sha) {
   if (!put.ok) throw new Error(explain(put.status));
   return (await put.json()).content.sha;
 }
+
+// Removes the file. A missing file counts as removed.
+export async function ghDelete(gh, message = 'Delete save') {
+  const r = await call(gh, 'GET');
+  if (r.status === 404) return;
+  if (!r.ok) throw new Error(explain(r.status));
+  const { sha } = await r.json();
+  const del = await call(gh, 'DELETE', { message, sha });
+  if (!del.ok && del.status !== 404) throw new Error(explain(del.status));
+}

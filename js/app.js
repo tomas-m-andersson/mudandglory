@@ -1,6 +1,6 @@
 import { STATS, STAT_NAMES, POSITIONS, POS_NAMES, rng, overall, makeSquad, villageName, clubName, wageFor } from './gen.js';
 import { loadSettings, saveSettings, loadGame, saveGame, deleteGame, deleteSave, loadSave, setActiveSave, listSaves, newSlotId, storageUsedKB, fmtDateTime, isValidSave } from './state.js';
-import { ghLoad, ghSave, ghList, ghGet, ghPut } from './github.js';
+import { ghList, ghGet, ghPut, ghDelete } from './github.js';
 import { pruneBonds } from './chem.js';
 import { ASSISTANT, briefing, needsBriefing } from './assistant.js';
 import { pickLineup, userLineup, placeInXI, FORMATIONS } from './match.js';
@@ -11,7 +11,7 @@ import { ensurePyramid, leagueTable, zone, LEAGUES, topUpSquad, createLeague, st
 import { setPiecesPanel, jobTakers, openCoach, closeCoach, coachPick, coachSub, coachShort, coachRole, coachFormation, coachTempo, coachDrop, coachMove } from './matchday.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, sessionText, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.15.0';
+const VERSION = '0.15.1';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -1108,7 +1108,8 @@ function screenSaves() {
       <h2>On GitHub, not on this device</h2>
       ${ghFiles === null ? '<p class="muted small">Looking on GitHub...</p>'
         : onlyThere.length ? onlyThere.map(f => `<div class="offer-row"><span><strong>${esc(f.name.replace(/\.json$/, ''))}</strong> <span class="muted small">${Math.round(f.size / 1024)} KB</span></span>
-        <button class="btn small-btn primary" data-act="gh-load-file" data-path="${esc(f.path)}">Get it here</button></div>`).join('')
+        <span class="row-buttons"><button class="btn small-btn primary" data-act="gh-load-file" data-path="${esc(f.path)}">Get it here</button>
+        <button class="btn small-btn danger" data-act="gh-delete-file" data-path="${esc(f.path)}">Delete</button></span></div>`).join('')
         : '<p class="muted small">Every save on GitHub is already on this device.</p>'}
     </section>` : ghFiles ? `<section class="panel">
       <h2>Saves on GitHub</h2>
@@ -1272,6 +1273,15 @@ async function syncNow({ fetchOnly = false } = {}) {
       saveGame(g, true);
       remote = await ghGet(ghAt(g.ghPath));
     }
+    if (!remote && g.sync?.sha && game === g) {
+      // It was on GitHub, and now it is gone: deleted on another device.
+      const keep = await confirmBox(`${g.club.name} was deleted on another device`,
+        'This save has been deleted from GitHub, probably on another device. Do you want to delete it here too, or keep it and put it back on GitHub?',
+        'Keep it and put it back', false, 'Delete it here too');
+      if (!keep) { deleteSave(g.slotId); clearTimeout(syncTimer); resetLive(); game = null; setSync('ok'); go(''); return; }
+      delete g.sync;
+      saveGame(g, true);
+    }
     const lastSync = g.sync?.at || '';
     const remoteNewer = remote && remote.data.savedAt > lastSync && remote.sha !== g.sync?.sha;
     if (remoteNewer && game === g) {
@@ -1311,6 +1321,7 @@ async function syncOthers() {
       let remote = await ghGet(ghAt(g.ghPath));
       if (remote && !sameClub(remote.data, g)) { g.ghPath = defaultGhPath(g); delete g.sync; remote = await ghGet(ghAt(g.ghPath)); }
       if (remote && remote.data.savedAt > (g.sync?.at || '')) continue; // newer elsewhere: sorted out when it is played
+      if (!remote && g.sync?.sha) continue; // deleted on another device: asked about when it is played
       const at = g.savedAt;
       const sha = await ghPut(ghAt(g.ghPath), forUpload(g), remote?.sha);
       g.sync = { at, sha };
@@ -1538,17 +1549,40 @@ const actions = {
   async 'delete-save'(btn) {
     const sv = listSaves().find(x => x.id === btn.dataset.id);
     if (!sv) return;
-    if (!(await confirmBox(`Delete ${sv.club}?`, `The save is removed from this browser for good. It cannot be undone. A copy on GitHub or an exported file is not affected.`, 'Delete', true))) return;
+    const g = sv.id === game?.slotId ? game : loadSave(sv.id);
+    const onGh = syncOn() && g?.ghPath;
+    if (!(await confirmBox(`Delete ${sv.club}?`, onGh
+      ? `The save is removed from this device and from GitHub, so it is gone on every device. It cannot be undone. Export it first if you want a copy.`
+      : `The save is removed from this browser for good. It cannot be undone.`, 'Delete', true))) return;
+    if (onGh) {
+      btn.disabled = true;
+      try { await ghDelete(ghAt(g.ghPath), `Delete save: ${sv.club}`); }
+      catch (e) { toast(`Could not delete it on GitHub: ${e.message} Nothing was deleted.`, 'bad'); btn.disabled = false; return; }
+    }
     deleteSave(sv.id);
-    if (game?.slotId === sv.id) { resetLive(); game = null; }
-    toast(`${sv.club} deleted.`);
+    if (game?.slotId === sv.id) { clearTimeout(syncTimer); resetLive(); game = null; }
+    if (ghFiles) ghFiles = ghFiles.filter(f => f.path !== g?.ghPath);
+    toast(`${sv.club} deleted${onGh ? ' here and on GitHub' : ''}.`);
     render();
+  },
+  async 'gh-delete-file'(btn) {
+    const path = btn.dataset.path;
+    if (!(await confirmBox('Delete this save on GitHub?', `${path} is removed from GitHub for good. It cannot be undone.`, 'Delete', true))) return;
+    btn.disabled = true;
+    try { await ghDelete(ghAt(path), `Delete save: ${path}`); ghFiles = (ghFiles || []).filter(f => f.path !== path); toast('Deleted on GitHub.'); render(); }
+    catch (e) { toast(e.message, 'bad'); btn.disabled = false; }
   },
   export() { if (game) exportGame(game); },
   async delete() {
-    if (await confirmBox(`Delete ${game.club.name}?`, 'This save is removed from this browser for good. It cannot be undone. Your other saves, and a copy on GitHub, are not affected.', 'Delete', true)) {
-      resetLive(); deleteGame(game); game = null; toast('Save deleted.'); go('');
+    const onGh = syncOn() && game.ghPath;
+    if (!(await confirmBox(`Delete ${game.club.name}?`, onGh
+      ? 'This save is removed from this device and from GitHub, so it is gone on every device. It cannot be undone. Your other saves are not affected.'
+      : 'This save is removed from this browser for good. It cannot be undone. Your other saves are not affected.', 'Delete', true))) return;
+    if (onGh) {
+      try { await ghDelete(ghAt(game.ghPath), `Delete save: ${game.club.name}`); }
+      catch (e) { toast(`Could not delete it on GitHub: ${e.message} Nothing was deleted.`, 'bad'); return; }
     }
+    clearTimeout(syncTimer); resetLive(); deleteGame(game); game = null; ghFiles = null; toast('Save deleted.'); go('');
   }
 };
 
