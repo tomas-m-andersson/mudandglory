@@ -95,9 +95,10 @@ export function loadGame() {
 }
 
 // Returns false when the browser storage is full.
-export function saveGame(game) {
+// keepTime: store it without marking it as changed (used after syncing with GitHub).
+export function saveGame(game, keepTime = false) {
   if (!game.slotId) game.slotId = newSlotId();
-  game.savedAt = new Date().toISOString();
+  if (!keepTime || !game.savedAt) game.savedAt = new Date().toISOString();
   try {
     localStorage.setItem(slotKey(game.slotId), JSON.stringify(game));
   } catch {

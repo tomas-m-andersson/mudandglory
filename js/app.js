@@ -1,6 +1,6 @@
 import { STATS, STAT_NAMES, POSITIONS, POS_NAMES, rng, overall, makeSquad, villageName, clubName, wageFor } from './gen.js';
 import { loadSettings, saveSettings, loadGame, saveGame, deleteGame, deleteSave, loadSave, setActiveSave, listSaves, newSlotId, storageUsedKB, fmtDateTime, isValidSave } from './state.js';
-import { ghLoad, ghSave, ghList } from './github.js';
+import { ghLoad, ghSave, ghList, ghGet, ghPut } from './github.js';
 import { pruneBonds } from './chem.js';
 import { ASSISTANT, briefing, needsBriefing } from './assistant.js';
 import { pickLineup, userLineup, placeInXI, FORMATIONS } from './match.js';
@@ -11,7 +11,7 @@ import { ensurePyramid, leagueTable, zone, LEAGUES, topUpSquad, createLeague, st
 import { setPiecesPanel, jobTakers, openCoach, closeCoach, coachPick, coachSub, coachShort, coachRole, coachFormation, coachTempo, coachDrop, coachMove } from './matchday.js';
 import { initMatchday, DEFAULT_TACTICS, screenPrematch, screenMatch, screenReport, kickoff, setTactic, setSegment, cycleSpeed, skipMatch, leaveMatch, hasPending, resetLive, continueMatch, trainingKey, trainingSummary, sessionText, togglePause, toggleLiveStats, setReportHalf, statTable } from './matchday.js';
 
-const VERSION = '0.14.10';
+const VERSION = '0.15.0';
 const data = {};
 let game = loadGame();
 let settings = loadSettings();
@@ -36,7 +36,7 @@ let storageWarned = false;
 const persist = () => {
   if (!game) return;
   for (const n of game.news) if (!n.date && game.date) n.date = game.date;
-  if (saveGame(game)) storageWarned = false;
+  if (saveGame(game)) { storageWarned = false; scheduleSync(); }
   else if (!storageWarned) {
     storageWarned = true;
     toast('The browser storage is full, so the game could not be saved. Delete an old save under Saves, or save to GitHub.', 'bad');
@@ -44,12 +44,15 @@ const persist = () => {
 };
 const slug = t => String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'club';
 const ghFolder = () => (settings.gh.path.includes('/') ? settings.gh.path.slice(0, settings.gh.path.lastIndexOf('/')) : 'save');
-const defaultGhPath = g => `${ghFolder()}/${slug(g.club.name)}-${g.slotId}.json`;
+const newUid = () => Math.random().toString(36).slice(2, 10);
+// The file name holds a code that is the same for this club on every device, so two clubs never share a file.
+const defaultGhPath = g => { if (!g.uid) g.uid = newUid(); return `${ghFolder()}/${slug(g.club.name)}-${g.uid}.json`; };
 
 // Older saves get any fields added in later versions.
 function migrate(g) {
   if (!g) return g;
   // Each save has its own file on GitHub. The first save keeps the old file name.
+  if (!g.uid) g.uid = newUid();
   if (!g.ghPath) g.ghPath = g.slotId === 's1' ? settings.gh.path : defaultGhPath(g);
   g.tactics = { ...DEFAULT_TACTICS, ...(g.tactics || {}) };
   g.matchCount = g.matchCount || 0;
@@ -99,7 +102,7 @@ function toast(msg, kind = '') {
   setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, 3200);
 }
 
-function confirmBox(title, text, okLabel = 'Yes', danger = false) {
+function confirmBox(title, text, okLabel = 'Yes', danger = false, cancelLabel = 'Cancel') {
   return new Promise(resolve => {
     const wrap = document.createElement('div');
     wrap.className = 'modal-wrap';
@@ -108,7 +111,7 @@ function confirmBox(title, text, okLabel = 'Yes', danger = false) {
         <h2>${esc(title)}</h2>
         <p>${esc(text)}</p>
         <div class="row-buttons">
-          <button class="btn" data-x="no">Cancel</button>
+          <button class="btn" data-x="no">${esc(cancelLabel)}</button>
           <button class="btn ${danger ? 'danger' : 'primary'}" data-x="yes">${esc(okLabel)}</button>
         </div>
       </div>`;
@@ -1073,21 +1076,41 @@ function screenGameOver() {
 
 let ghFiles = null; // the save files found on GitHub, when listed
 
+let ghListing = false;
 function screenSaves() {
   const saves = listSaves();
   const activeId = game?.slotId;
+  const full = Object.fromEntries(saves.map(sv => [sv.id, sv.id === activeId ? game : loadSave(sv.id)]));
+  // With a token, the saves on GitHub are listed by themselves.
+  if (syncOn() && ghFiles === null && !ghListing) {
+    ghListing = true;
+    ghList(settings.gh).then(f => { ghFiles = f; }).catch(e => { ghFiles = []; toast(e.message, 'bad'); })
+      .finally(() => { ghListing = false; if (location.hash.startsWith('#/saves')) render(); });
+  }
+  const here = new Set(Object.values(full).map(g => g?.ghPath).filter(Boolean));
+  const onlyThere = (ghFiles || []).filter(f => !here.has(f.path));
+  const syncLine = g => !syncOn() ? '' : g?.sync && !unsent(g)
+    ? `<span class="small good">On GitHub · ${esc(g.ghPath)}</span>`
+    : '<span class="small muted">Not on GitHub yet. It is sent when you play it.</span>';
   const card = sv => `<div class="panel save-card ${sv.id === activeId ? 'active' : ''}">
       <div class="save-head">${crestHTML(sv.club, 48)}
         <div class="save-info"><span class="save-name"><strong>${esc(sv.club)}</strong>${sv.id === activeId ? ' <span class="kbadge goal">In play</span>' : ''}</span>
           <span class="muted small">${sv.manager ? `Manager ${esc(sv.manager)} · ` : ''}${esc(sv.league)} · Season ${sv.season} · ${esc(sv.date || '')}</span>
-          <span class="muted small">${(sv.gold ?? 0).toLocaleString('en-US')} gold · Last played ${fmtDateTime(sv.savedAt)}</span></div></div>
+          <span class="muted small">${(sv.gold ?? 0).toLocaleString('en-US')} gold · Last played ${fmtDateTime(sv.savedAt)}</span>
+          ${syncLine(full[sv.id])}</div></div>
       <div class="row-buttons">
         <button class="btn small-btn primary" data-act="play-save" data-id="${sv.id}">${sv.id === activeId ? 'Continue' : 'Play'}</button>
         <button class="btn small-btn" data-act="export-save" data-id="${sv.id}">Export</button>
         <button class="btn small-btn danger" data-act="delete-save" data-id="${sv.id}">Delete</button>
       </div>
     </div>`;
-  const gh = ghFiles ? `<section class="panel">
+  const gh = syncOn() ? `<section class="panel">
+      <h2>On GitHub, not on this device</h2>
+      ${ghFiles === null ? '<p class="muted small">Looking on GitHub...</p>'
+        : onlyThere.length ? onlyThere.map(f => `<div class="offer-row"><span><strong>${esc(f.name.replace(/\.json$/, ''))}</strong> <span class="muted small">${Math.round(f.size / 1024)} KB</span></span>
+        <button class="btn small-btn primary" data-act="gh-load-file" data-path="${esc(f.path)}">Get it here</button></div>`).join('')
+        : '<p class="muted small">Every save on GitHub is already on this device.</p>'}
+    </section>` : ghFiles ? `<section class="panel">
       <h2>Saves on GitHub</h2>
       ${ghFiles.length ? ghFiles.map(f => `<div class="offer-row"><span><strong>${esc(f.name)}</strong> <span class="muted small">${Math.round(f.size / 1024)} KB</span></span>
         <button class="btn small-btn" data-act="gh-load-file" data-path="${esc(f.path)}">Load</button></div>`).join('')
@@ -1096,14 +1119,15 @@ function screenSaves() {
   return `<div class="narrow saves">
     <button class="btn small-btn" data-go="">Back</button>
     <h1>Saves</h1>
-    <p class="small muted">Every club you start is its own save. They are kept in this browser, ${storageUsedKB()} KB in all. A browser holds about 5 000 KB, so delete old saves you do not need, or put them on GitHub.</p>
+    <p class="small muted">Every club you start is its own save. They are kept in this browser, ${storageUsedKB()} KB in all.${syncOn() ? ' Each save is also kept on GitHub, so you can play it on any device that has your token.' : ' Add a GitHub token in Settings to have the same saves on every device.'}</p>
+    <p>${syncBadge()}</p>
+    ${gh}
     ${saves.length ? saves.map(card).join('') : '<p class="muted">No saves yet.</p>'}
     <div class="row-buttons">
       <button class="btn primary" data-go="new">New game</button>
       <label class="btn file-btn">Import save file<input type="file" accept=".json,application/json" data-act-change="import"></label>
-      <button class="btn" data-act="gh-list">Load from GitHub</button>
+      ${syncOn() ? '<button class="btn" data-act="gh-refresh">Look on GitHub again</button>' : '<button class="btn" data-act="gh-list">Load from GitHub</button>'}
     </div>
-    ${gh}
   </div>`;
 }
 
@@ -1118,7 +1142,7 @@ function exportGame(g) {
 }
 
 // A save from a file or from GitHub becomes a save of its own, or replaces the save it came from.
-async function addSave(g, where, ghPath) {
+async function addSave(g, where, ghPath, sha = null) {
   const same = listSaves().find(sv => ghPath && loadSave(sv.id)?.ghPath === ghPath);
   if (same) {
     if (!(await confirmBox('Replace this save?', `${same.club} in this browser came from the same file. Loading it replaces that save with ${g.club.name}, season ${g.season}, week ${g.week}.`, 'Replace'))) return;
@@ -1130,7 +1154,10 @@ async function addSave(g, where, ghPath) {
   else delete g.ghPath;
   resetLive();
   game = migrate(g);
+  delete game.sync;
   persist();
+  // A save just fetched from GitHub is already there: nothing to send.
+  if (sha) { game.sync = { at: game.savedAt, sha }; saveGame(game, true); }
   toast(`${g.club.name} ${where}.`, 'good');
   go(game.pendingMatch ? 'match' : 'hub');
 }
@@ -1152,14 +1179,15 @@ function screenSettings() {
     </section>
     <section class="panel form">
       <h2>GitHub save</h2>
-      <p class="small muted">The game is always saved in this browser. With a GitHub token it can also be saved to a file in your repo, so you can continue on another device.</p>
+      <p class="small muted">The game is always saved in this browser. With a GitHub token it is also saved to a file in your repo by itself, a few seconds after every change. When you open the game on another device with the same token, it fetches the newest version. Put the token in once on each device.</p>
+      <p>${syncBadge()}</p>
       <label>Owner<input data-gh="owner" value="${esc(g.owner)}"></label>
       <label>Repo<input data-gh="repo" value="${esc(g.repo)}"></label>
       ${game ? `<label>File for this save<input data-ghpath="1" value="${esc(game.ghPath)}"></label>` : `<label>Save folder<input data-gh="path" value="${esc(g.path)}"></label>`}
       <label>Token<input data-gh="token" type="password" value="${esc(g.token)}" placeholder="github_pat_..." autocomplete="off"></label>
       <div class="row-buttons">
-        <button class="btn" data-go="saves">Load from GitHub</button>
-        <button class="btn primary" data-act="gh-save" ${game ? '' : 'disabled'}>Save to GitHub</button>
+        <button class="btn" data-go="saves">Saves on GitHub</button>
+        <button class="btn primary" data-act="gh-save" ${game ? '' : 'disabled'}>Save to GitHub now</button>
       </div>
       ${game ? `<p class="small muted">Last saved in this browser: ${fmtDateTime(game.savedAt)}</p>` : ''}
     </section>
@@ -1180,6 +1208,123 @@ function screenSettings() {
     <p class="muted small center">A Tale of Mud and Glory v${VERSION}</p>`;
   return game ? layout(body, 'settings') : `<div class="narrow"><button class="btn small-btn" data-go="">Back</button>${body}</div>`;
 }
+
+// ---------- GitHub sync ----------
+// With a token in Settings, every save lives on GitHub too, so the same clubs are there on every device.
+// The game sends its save a few seconds after each change, and when the app is closed or hidden.
+// When the app opens or comes back into view it fetches the file, and takes it if it is newer.
+// game.sync = { at, sha }: the savedAt time of the version that is on GitHub, and that file's sha.
+let syncTimer = null, syncBusy = false;
+let syncStatus = { state: 'off', at: null, error: '' };
+const syncOn = () => !!settings.gh.token;
+const ghAt = path => ({ ...settings.gh, path });
+const unsent = g => !g.sync || g.savedAt > g.sync.at;
+const sameClub = (a, b) => (a.uid && b.uid ? a.uid === b.uid : a.club?.name === b.club?.name);
+const forUpload = g => { const { sync, ...rest } = g; return rest; };
+const inMatch = () => location.hash.startsWith('#/match');
+function setSync(state, error = '') {
+  syncStatus = { state, at: state === 'ok' ? new Date().toISOString() : syncStatus.at, error };
+  const el = document.getElementById('sync-status');
+  if (el) el.outerHTML = syncBadge();
+}
+function syncBadge() {
+  if (!syncOn()) return '<span id="sync-status" class="sync-badge off">Only on this device. Add a GitHub token in Settings to have your saves everywhere.</span>';
+  const t = { saving: 'Saving to GitHub...', checking: 'Checking GitHub...', ok: `Saved on GitHub${syncStatus.at ? ' ' + fmtDateTime(syncStatus.at) : ''}`, error: `GitHub: ${syncStatus.error}`, off: 'GitHub saving is on' }[syncStatus.state] || '';
+  return `<span id="sync-status" class="sync-badge ${syncStatus.state}">${esc(t)}</span>`;
+}
+function scheduleSync(delay = 4000) {
+  if (!syncOn() || !game) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncNow, delay);
+}
+// Take the GitHub version of the save in play.
+function useRemote(remote, g) {
+  const r = migrate({ ...remote.data, slotId: g.slotId, ghPath: g.ghPath });
+  r.sync = { at: r.savedAt, sha: remote.sha };
+  resetLive();
+  game = r;
+  saveGame(game, true);
+  render();
+}
+async function askWhich(remote, g) {
+  const d = x => `season ${x.season}, ${x.date || 'week ' + x.week}, saved ${fmtDateTime(x.savedAt)}`;
+  return confirmBox('Two versions of this save',
+    `${g.club.name} was played both here and on another device. This device: ${d(g)}. GitHub: ${d(remote.data)}. Which one do you want to keep? The other one is replaced.`,
+    'Keep this device', false, 'Use the GitHub version');
+}
+// Send the save in play if it has changes, or take the GitHub version if that is newer.
+async function syncNow({ fetchOnly = false } = {}) {
+  if (!syncOn() || !game) return;
+  if (syncBusy) { scheduleSync(); return; }
+  const g = game;
+  if (fetchOnly && inMatch()) return;
+  if (!fetchOnly && !unsent(g)) return;
+  syncBusy = true;
+  setSync(fetchOnly ? 'checking' : 'saving');
+  try {
+    let remote = await ghGet(ghAt(g.ghPath));
+    if (remote && !sameClub(remote.data, g)) {
+      // Another club already uses this file name (two devices started saves with the same name): use a file of its own.
+      const taken = g.ghPath;
+      g.ghPath = defaultGhPath(g);
+      if (g.ghPath === taken) g.ghPath = `${ghFolder()}/${slug(g.club.name)}-${newUid()}.json`;
+      delete g.sync;
+      saveGame(g, true);
+      remote = await ghGet(ghAt(g.ghPath));
+    }
+    const lastSync = g.sync?.at || '';
+    const remoteNewer = remote && remote.data.savedAt > lastSync && remote.sha !== g.sync?.sha;
+    if (remoteNewer && game === g) {
+      const localChanged = unsent(g) && g.savedAt !== remote.data.savedAt;
+      if (!localChanged) {
+        if (inMatch()) { syncBusy = false; setSync('ok'); return; }
+        useRemote(remote, g);
+        toast(`${game.club.name}: brought in newer progress from GitHub.`, 'good');
+        setSync('ok');
+        return;
+      }
+      if (!(await askWhich(remote, g))) { useRemote(remote, g); setSync('ok'); return; }
+    }
+    if (unsent(g) && game === g) {
+      const at = g.savedAt;
+      const sha = await ghPut(ghAt(g.ghPath), forUpload(g), remote?.sha);
+      g.sync = { at, sha };
+      saveGame(g, true);
+    }
+    setSync('ok');
+  } catch (e) {
+    setSync('error', e.conflict ? 'the file changed on another device. Trying again.' : e.message);
+    if (e.conflict) scheduleSync(1500);
+  } finally {
+    syncBusy = false;
+  }
+}
+// Saves that are not in play but have never been sent (for example saves from before the sync) go up too.
+async function syncOthers() {
+  if (!syncOn()) return;
+  for (const sv of listSaves()) {
+    if (sv.id === game?.slotId) continue;
+    const g = loadSave(sv.id);
+    if (!g || !unsent(g)) continue;
+    try {
+      migrate(g);
+      let remote = await ghGet(ghAt(g.ghPath));
+      if (remote && !sameClub(remote.data, g)) { g.ghPath = defaultGhPath(g); delete g.sync; remote = await ghGet(ghAt(g.ghPath)); }
+      if (remote && remote.data.savedAt > (g.sync?.at || '')) continue; // newer elsewhere: sorted out when it is played
+      const at = g.savedAt;
+      const sha = await ghPut(ghAt(g.ghPath), forUpload(g), remote?.sha);
+      g.sync = { at, sha };
+      saveGame(g, true);
+    } catch { /* tried again next time */ }
+  }
+  if (game) setActiveSave(game.slotId);
+}
+
+// Send at once when the app is hidden or closed; look for news when it comes back.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { clearTimeout(syncTimer); syncNow(); }
+  else syncNow({ fetchOnly: true });
+});
 
 // ---------- actions ----------
 
@@ -1350,10 +1495,14 @@ const actions = {
   async 'gh-save'(btn) {
     if (!game || needToken()) return;
     btn.disabled = true;
-    try { await ghSave({ ...settings.gh, path: game.ghPath }, game); toast(`Saved to GitHub as ${game.ghPath}.`, 'good'); }
-    catch (e) { toast(e.message, 'bad'); }
+    clearTimeout(syncTimer);
+    if (!unsent(game)) { toast('This save is already on GitHub.', 'good'); btn.disabled = false; return; }
+    await syncNow();
+    if (syncStatus.state === 'ok') toast(`Saved to GitHub as ${game.ghPath}.`, 'good');
+    else if (syncStatus.state === 'error') toast(syncStatus.error, 'bad');
     btn.disabled = false;
   },
+  'gh-refresh'() { ghFiles = null; render(); },
   async 'gh-list'(btn) {
     if (needToken()) return;
     btn.disabled = true;
@@ -1363,9 +1512,9 @@ const actions = {
   async 'gh-load-file'(btn) {
     btn.disabled = true;
     try {
-      const g = await ghLoad({ ...settings.gh, path: btn.dataset.path });
-      if (!g || !isValidSave(g)) toast('That file is not a valid save.', 'bad');
-      else await addSave(g, 'loaded from GitHub', btn.dataset.path);
+      const r = await ghGet({ ...settings.gh, path: btn.dataset.path });
+      if (!r || !isValidSave(r.data)) toast('That file is not a valid save.', 'bad');
+      else await addSave(r.data, 'loaded from GitHub', btn.dataset.path, r.sha);
     } catch (e) { toast(e.message, 'bad'); }
     btn.disabled = false;
   },
@@ -1377,7 +1526,8 @@ const actions = {
       resetLive();
       game = migrate(g);
       setActiveSave(id);
-      persist();
+      saveGame(game, true);
+      syncNow({ fetchOnly: true });
     }
     go(game.gameOver ? 'hub' : game.pendingMatch ? 'match' : 'hub');
   },
@@ -1571,12 +1721,17 @@ document.addEventListener('change', e => {
     saveSettings(settings);
   } else if (t.dataset.ghpath && game) {
     game.ghPath = t.value.trim() || defaultGhPath(game);
+    delete game.sync;
     persist();
     toast('Saved.');
   } else if (t.dataset.gh) {
     settings.gh[t.dataset.gh] = t.value.trim();
     saveSettings(settings);
     toast('Saved.');
+    // A new token or repo: look on GitHub at once.
+    ghFiles = null;
+    if (syncOn()) { syncNow({ fetchOnly: true }).then(syncOthers); }
+    const b = document.getElementById('sync-status'); if (b) b.outerHTML = syncBadge();
   } else if (t.dataset.actChange === 'import') {
     importFile(t);
   }
@@ -1685,6 +1840,7 @@ function drawBriefing() {
 }
 
 window.addEventListener('hashchange', render);
+setTimeout(() => syncNow({ fetchOnly: true }).then(syncOthers), 800);
 
 initMatchday({
   get game() { return game; },

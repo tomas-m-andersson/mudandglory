@@ -62,3 +62,25 @@ export async function ghSave(gh, game) {
   });
   if (!put.ok) throw new Error(explain(put.status));
 }
+
+// The file with its version id (sha), or null when there is no file yet.
+export async function ghGet(gh) {
+  const r = await call(gh, 'GET');
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(explain(r.status));
+  const j = await r.json();
+  return { data: JSON.parse(b64decode(j.content)), sha: j.sha };
+}
+
+// Writes the file. sha must be the version it replaces (none for a new file).
+// Returns the new sha. Throws an error with .conflict = true when the file changed in between.
+export async function ghPut(gh, game, sha) {
+  const put = await call(gh, 'PUT', {
+    message: `Save: ${game.club.name}, season ${game.season}, ${game.date || 'week ' + game.week}`,
+    content: b64encode(JSON.stringify(game)),
+    sha
+  });
+  if (put.status === 409 || put.status === 422) { const e = new Error('The file on GitHub changed.'); e.conflict = true; throw e; }
+  if (!put.ok) throw new Error(explain(put.status));
+  return (await put.json()).content.sha;
+}
